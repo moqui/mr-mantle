@@ -42,11 +42,14 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="areaCode"/>
             <parameter name="contactNumber"/>
             <parameter name="comments"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each account wanted: a repeat of the same request
+                by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="partyId"/></out-parameters>
+        <out-parameters><parameter name="partyId"/><parameter name="alreadyApplied" type="Boolean"/></out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/sales/SalesAccounts.js').execute('createAccount', context)"/>
             <set field="partyId" from="found.partyId"/>
+            <set field="alreadyApplied" from="found.alreadyApplied"/>
         </actions>
     </service>
     <service verb="set" noun="AccountManager">

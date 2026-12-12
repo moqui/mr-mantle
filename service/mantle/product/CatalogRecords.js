@@ -79,6 +79,7 @@ const find = (n, p = {}) => policy().find(n, p),
     ms = v => policy().ms(v),
     fields = (p, n) => policy().pick(p, n.split(","))
 const call = (n, p = {}) => policy().call(n, p)
+const entityLib = () => ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 function access() {
     const s = policy().scope({}, "edit")
     return Object.assign({}, s, {capabilities: {catalogEdit: s.edit, systemAdmin: s.systemAdmin}})
@@ -201,12 +202,25 @@ function storeProduct(p) {
             .forUpdate(true)
             .one()
     const prepared = prepareProduct(p),
-        old = prepared.before,
-        out = call(
-            (old ? "update#" : "create#") + P + "Product",
-            fields(prepared.parameters, masterFields + ",ownerPartyId,productId,statusId")
-        )
-    return {productId: old?.productId || out.productId}
+        old = prepared.before
+    // a new product with an operation key: a repeat of the same request by the same user answers the first and makes none
+    const {productName, productTypeEnumId, ownerPartyId} = prepared.parameters
+    const operation =
+        !old && p.operationKey
+            ? entityLib().operation(p, "ProductCreate", null, {
+                  productName: productName ?? null,
+                  productTypeEnumId: productTypeEnumId ?? null,
+                  ownerPartyId: ownerPartyId ?? null
+              })
+            : null
+    if (operation?.old) return entityLib().previous(operation)
+    const out = call(
+        (old ? "update#" : "create#") + P + "Product",
+        fields(prepared.parameters, masterFields + ",ownerPartyId,productId,statusId")
+    )
+    const productId = old?.productId || out.productId
+    if (operation) entityLib().complete(operation, P + "Product", productId, {productId})
+    return {productId, alreadyApplied: false}
 }
 
 const kinds = {

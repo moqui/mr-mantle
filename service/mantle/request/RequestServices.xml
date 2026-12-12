@@ -26,9 +26,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assignToPartyId"/>
             <parameter name="customerPartyId"/>
             <parameter name="clientPartyId"><description>Retained for backward compatibility, uses Customer role just like customerPartyId</description></parameter>
+            <parameter name="operationKey"><description>At most 40 characters, one for each request wanted: a repeat of the same request
+                by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="requestId"/>
+            <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>
         <actions>
             <!-- an internal stock request (impl-warehouse P15 WH-REQUEST): with the operation policy's inventoryRequestCheck
@@ -38,6 +41,10 @@ along with this software (see the LICENSE.md file). If not, see
                 path (CASE_TYPE_RESERVED) -->
             <if condition="requestTypeEnumId == 'RqtHrCase'"><return error="true"
                     message="CASE_TYPE_RESERVED: A confidential case is filed in People's Grievances"/></if>
+            <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .operation(context, 'RequestCreate', null, {requestTypeEnumId:requestTypeEnumId, requestName:requestName, customerPartyId:customerPartyId}) : null"/>
+            <if condition="createOperation?.old"><set field="requestId" from="createOperation.old.resultId"/>
+                <set field="alreadyApplied" from="true"/><return/></if>
             <set field="inventoryRequest" from="null"/>
             <if condition="requestTypeEnumId == 'RqtInventory'">
                 <set field="inventoryRequests" value="component://mr-mantle/service/mantle/request/InventoryRequests.js"/>
@@ -56,6 +63,8 @@ along with this software (see the LICENSE.md file). If not, see
                     in-map="{requestId:requestId, partyId:customerPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
             <if condition="clientPartyId"><service-call name="create#mantle.request.RequestParty"
                     in-map="{requestId:requestId, partyId:clientPartyId, roleTypeId:'Customer', fromDate:ec.user.nowTimestamp}"/></if>
+            <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .complete(createOperation, 'mantle.request.Request', requestId, {requestId:requestId})</script></if>
         </actions>
     </service>
     <!-- ===== internal stock requests (impl-warehouse P15 WH-REQUEST, crosscut §3.11 InventoryRequestProgress) ===== -->

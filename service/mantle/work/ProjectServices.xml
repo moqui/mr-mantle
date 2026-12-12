@@ -101,9 +101,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="assignToPartyId"/>
             <parameter name="assignRoleTypeId" default-value="Assignee"/>
             <parameter name="assignStatusId" default-value="WeptAssigned"/>
+            <parameter name="operationKey"><description>At most 40 characters, one for each project wanted: a repeat of the same request
+                by the same user makes nothing and answers the first (alreadyApplied); none always makes one</description></parameter>
         </in-parameters>
-        <out-parameters><parameter name="workEffortId"/></out-parameters>
+        <out-parameters><parameter name="workEffortId"/><parameter name="alreadyApplied" type="Boolean"/></out-parameters>
         <actions>
+            <set field="createOperation" from="operationKey ? ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                    .operation(context, 'ProjectCreate', null, {workEffortId:workEffortId, workEffortName:workEffortName, clientPartyId:clientPartyId}) : null"/>
+            <if condition="createOperation?.old"><set field="workEffortId" from="createOperation.old.resultId"/>
+                <set field="alreadyApplied" from="true"/><return/></if>
             <service-call name="mantle.work.WorkEffortServices.check#WorkEffortOpen" in-map="context"/>
             <if condition="ec.message.hasError()"><return/></if>
             <if condition="estimatedStartDate != null &amp;&amp; estimatedCompletionDate != null &amp;&amp;
@@ -147,6 +153,8 @@ along with this software (see the LICENSE.md file). If not, see
                 <service-call name="create#mantle.work.effort.WorkEffortParty" in-map="{workEffortId:workEffortId, partyId:assignToPartyId,
                         roleTypeId:assignRoleTypeId, fromDate:ec.user.nowTimestamp, statusId:assignStatusId}"/>
             </if>
+            <if condition="createOperation"><script>ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+                .complete(createOperation, 'mantle.work.effort.WorkEffort', workEffortId, {workEffortId:workEffortId})</script></if>
         </actions>
     </service>
     <service verb="update" noun="Project">

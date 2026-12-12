@@ -572,6 +572,14 @@ function createAccount(p) {
         denied("NAME_REQUIRED", "Enter the account's name")
     if (partyTypeEnumId === "PtyPerson" && !String(p.firstName || "").trim() && !String(p.lastName || "").trim())
         denied("NAME_REQUIRED", "Enter the person's name")
+    // with an operation key, a repeat of the same request by the same user answers the first account and makes none
+    const request = {
+        roleTypeId,
+        name: String((partyTypeEnumId === "PtyPerson" ? [p.firstName, p.lastName].join(" ") : p.organizationName) || "").trim(),
+        parentAccountPartyId: p.parentAccountPartyId || null
+    }
+    const operation = p.operationKey ? lib.operation(p, "AccountCreate", organizationPartyId, request) : null
+    if (operation?.old) return lib.previous(operation)
     if (p.parentAccountPartyId) {
         const parent = salesAccess.requireAccount(userScope, p.parentAccountPartyId)
         if (parent.organizationPartyId && parent.organizationPartyId !== organizationPartyId)
@@ -600,7 +608,8 @@ function createAccount(p) {
         })
     if (managerPartyId) startManager(partyId, managerPartyId)
     contactDetails(partyId, p)
-    return {partyId}
+    if (operation) lib.complete(operation, "mantle.party.Party", partyId, {partyId})
+    return {partyId, alreadyApplied: false}
 }
 // The manager of a new account: the one named, who must work for the organization, else the caller when they do.
 function managerFor(userScope, organizationPartyId, managerPartyId) {
