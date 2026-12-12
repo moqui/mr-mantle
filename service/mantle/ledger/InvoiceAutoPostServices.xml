@@ -668,27 +668,48 @@ along with this software (see the LICENSE.md file). If not, see
             <service-call name="mantle.ledger.LedgerServices.expand#ParentOrganizationList" out-map="context"
                     in-map="{organizationPartyId:organizationPartyId}"/>
 
-            <!-- look by productId first (if passed in) -->
+            <!-- the item type's account, which a product's mapping may override (and the last fallback below) -->
+            <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="itemTypeGlAccountList" cache="true">
+                <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
+                <econdition field-name="itemTypeEnumId"/>
+                <econditions combine="or"><econdition field-name="direction"/><econdition field-name="direction" value="E"/></econditions>
+            </entity-find>
+            <set field="itemTypeGlAccountId" from="itemTypeGlAccountList[0]?.glAccountId"/>
+
+            <!-- a product's mapping, else one of its categories': only a row of the item type's account type, so an inventory or
+                cost mapping never answers a sales line, and of the organization before its parents (the type is in the key;
+                plans/Data-Model-Review.md, fault B1) -->
             <entity-find entity-name="moqui.basic.EnumGroupMember" list="productItemTypeEgms" cache="true">
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="productItemTypeEgms.map((egm) =&gt; egm.enumId)"/>
             <if condition="productId &amp;&amp; productItemTypes.includes(itemTypeEnumId)">
-                <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList">
-                    <date-filter/><econdition field-name="productId"/></entity-find>
-                <entity-find entity-name="mantle.ledger.config.ProductCategoryGlAccount" list="productCategoryGlAccountList">
-                    <econdition field-name="productCategoryId" operator="in" from="productCategoryMemberList.map((member) =&gt; member.productCategoryId)"/>
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                </entity-find>
-                <set field="glAccountId" from="productCategoryGlAccountList.length ?
-                    (direction == 'O' ? productCategoryGlAccountList[0].glAccountId : productCategoryGlAccountList[0].contraGlAccountId) : null"/>
-
-                <if condition="!glAccountId">
+                <if condition="itemTypeGlAccountId">
+                    <entity-find-one entity-name="mantle.ledger.account.GlAccount" value-field="itemTypeGlAccount" cache="true">
+                        <field-map field-name="glAccountId" from="itemTypeGlAccountId"/></entity-find-one>
+                    <set field="mappingTypeEnumId" from="itemTypeGlAccount?.glAccountTypeEnumId"/>
+                </if>
+                <if condition="mappingTypeEnumId">
                     <entity-find entity-name="mantle.ledger.config.ProductGlAccount" list="productGlAccountList">
                         <econdition field-name="productId"/>
                         <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
+                        <econdition field-name="glAccountTypeEnumId" from="mappingTypeEnumId"/>
                     </entity-find>
-                    <set field="glAccountId" from="productGlAccountList.length ?
-                        (direction == 'O' ? productGlAccountList[0].glAccountId : productGlAccountList[0].contraGlAccountId) : null"/>
+                    <set field="mappingRow" from="orgPartyIdList.map((orgId) =&gt; productGlAccountList.find((row) =&gt; row.organizationPartyId == orgId)).find(Boolean)"/>
+                    <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
+                    <if condition="!glAccountId">
+                        <entity-find entity-name="mantle.product.category.ProductCategoryMember" list="productCategoryMemberList">
+                            <date-filter/><econdition field-name="productId"/></entity-find>
+                        <if condition="productCategoryMemberList">
+                            <entity-find entity-name="mantle.ledger.config.ProductCategoryGlAccount" list="productCategoryGlAccountList">
+                                <econdition field-name="productCategoryId" operator="in" from="productCategoryMemberList.map((member) =&gt; member.productCategoryId)"/>
+                                <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
+                                <econdition field-name="glAccountTypeEnumId" from="mappingTypeEnumId"/>
+                                <order-by field-name="productCategoryId"/>
+                            </entity-find>
+                            <set field="mappingRow" from="orgPartyIdList.map((orgId) =&gt; productCategoryGlAccountList.find((row) =&gt; row.organizationPartyId == orgId)).find(Boolean)"/>
+                            <set field="glAccountId" from="mappingRow ? (direction == 'O' ? mappingRow.glAccountId : mappingRow.contraGlAccountId) : null"/>
+                        </if>
+                    </if>
                 </if>
 
                 <if condition="!glAccountId">
@@ -716,15 +737,8 @@ along with this software (see the LICENSE.md file). If not, see
                         .find((row) =&gt; row.organizationPartyId == orgId)?.glAccountId).find(Boolean) || null"/>
             </if>
 
-            <!-- nothing? look by itemTypeEnumId -->
-            <if condition="!glAccountId">
-                <entity-find entity-name="mantle.ledger.config.ItemTypeGlAccount" list="itemTypeGlAccountList" cache="true">
-                    <econdition field-name="organizationPartyId" operator="in" from="orgPartyIdList"/>
-                    <econdition field-name="itemTypeEnumId"/>
-                    <econditions combine="or"><econdition field-name="direction"/><econdition field-name="direction" value="E"/></econditions>
-                </entity-find>
-                <set field="glAccountId" from="itemTypeGlAccountList[0]?.glAccountId"/>
-            </if>
+            <!-- nothing? the item type's account -->
+            <if condition="!glAccountId"><set field="glAccountId" from="itemTypeGlAccountId"/></if>
 
             <if condition="glAccountId">
                 <entity-find-one entity-name="mantle.ledger.account.GlAccount" value-field="glAccount" cache="true">
