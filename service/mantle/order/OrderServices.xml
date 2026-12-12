@@ -2155,11 +2155,14 @@ General Order Placement and eCommerce Usage
 
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
                 <econdition field-name="orderId"/></entity-find>
+            <!-- nothing issued, so the whole order ends: handle#OrderMajorChange says nothing of the tax it leaves as it is -->
+            <script>if (!hasIssuedQuantity) ec.context.sharedMap['OrderCancel' + orderId] = true</script>
             <iterate list="orderItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.cancel#OrderItem" out-map="itemOut" out-map-add-to-existing="false"
                         in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId, orderItem:orderItem, checkCancelPart:false,
                             fullAssetIssuanceList:fullAssetIssuanceList, fullShipmentItemSourceList:fullShipmentItemSourceList}"/>
             </iterate>
+            <script>delete ec.context.sharedMap['OrderCancel' + orderId]</script>
 
             <!-- cancel or complete order parts -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
@@ -2193,11 +2196,18 @@ General Order Placement and eCommerce Usage
             <set field="hasIssuedQuantity" from="false"/>
             <entity-find entity-name="mantle.order.OrderItem" list="orderItemList">
                 <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/></entity-find>
+            <!-- nothing of the part issued, so all of it ends: handle#OrderMajorChange says nothing of its tax, as cancel#Order -->
+            <entity-find-count entity-name="mantle.product.issuance.AssetIssuance" count-field="partIssuanceCount">
+                <econdition field-name="orderId"/>
+                <econdition field-name="orderItemSeqId" operator="in" from="Array.from(orderItemList).map(item =&gt; item.orderItemSeqId)" ignore-if-empty="true"/>
+            </entity-find-count>
+            <script>if (!partIssuanceCount) ec.context.sharedMap['OrderCancel' + orderId] = true</script>
             <iterate list="orderItemList" entry="orderItem">
                 <service-call name="mantle.order.OrderServices.cancel#OrderItem" out-map="itemOut" out-map-add-to-existing="false"
                         in-map="{orderId:orderId, orderItemSeqId:orderItem.orderItemSeqId, orderItem:orderItem, checkCancelPart:false}"/>
                 <if condition="itemOut.hasIssuedQuantity"><set field="hasIssuedQuantity" from="true"/></if>
             </iterate>
+            <script>delete ec.context.sharedMap['OrderCancel' + orderId]</script>
 
             <!-- cancel or complete order part -->
             <set field="targetStatusId" from="hasIssuedQuantity ? 'OrderCompleted' : 'OrderCancelled'"/>
@@ -2233,6 +2243,8 @@ General Order Placement and eCommerce Usage
                 <econdition field-name="enumGroupEnumId" value="EngItemsProduct"/></entity-find>
             <set field="productItemTypes" from="Array.from(productItemTypeEgms).map((it) =&gt; it.enumId)"/>
             <if condition="!productItemTypes.includes(orderItem.itemTypeEnumId)">
+                <!-- said of an item asked for, not of each charge line of an order or part being cancelled -->
+                <if condition="!checkCancelPart"><return/></if>
                 <return type="warning" message="Item ${orderItemSeqId} is not a product type item, not closing"/></if>
 
             <!-- check quantity issued -->
@@ -3161,6 +3173,7 @@ General Order Placement and eCommerce Usage
                 <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
                 <set field="noRecalcStatuses" from="['OrderApproved', 'OrderSent', 'OrderCompleted', 'OrderRejected', 'OrderCancelled']"/>
                 <if condition="noRecalcStatuses.includes(orderHeader.statusId) || noRecalcStatuses.includes(orderPart?.statusId)">
+                    <if condition="ec.context.sharedMap['OrderCancel' + orderId]"><return/></if>
                     <return type="warning" message="Not updating tax for order ${orderId} in status ${orderHeader.status?.description}"/></if>
                 <entity-find-count entity-name="mantle.order.OrderItemBillingDetail" count-field="partBillingCount">
                     <econdition field-name="orderId"/><econdition field-name="orderPartSeqId"/></entity-find-count>
@@ -3178,8 +3191,10 @@ General Order Placement and eCommerce Usage
                 <entity-find-one entity-name="mantle.order.OrderPart" value-field="orderPart" for-update="true"/>
                 <set field="noRecalcStatuses" from="['OrderApproved', 'OrderSent', 'OrderCompleted', 'OrderRejected', 'OrderCancelled']"/>
                 <if condition="noRecalcStatuses.includes(orderHeader.statusId)">
+                    <if condition="ec.context.sharedMap['OrderCancel' + orderId]"><return/></if>
                     <return type="warning" message="Not updating promotions, shipping, or tax for order ${orderId} in status ${orderHeader.status?.description}"/></if>
                 <if condition="noRecalcStatuses.includes(orderPart.statusId)">
+                    <if condition="ec.context.sharedMap['OrderCancel' + orderId]"><return/></if>
                     <return type="warning" message="Not updating promotions, shipping, or tax for order part ${orderId}:${orderPartSeqId} in status ${orderPart.status?.description}"/></if>
 
                 <!-- make sure no billing done, don't auto update if so -->

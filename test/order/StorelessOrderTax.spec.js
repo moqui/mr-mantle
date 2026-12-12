@@ -2,6 +2,7 @@
 // SalesTax.js order): an order without a store is taxed through its seller's gateway (PartyAcctgPreference.taxGatewayConfigId)
 // and retaxed by the native order rules on each line change, a shipping charge line the rep enters too; a store order is taxed
 // through its store's gateway as before; a storeless order of a seller with no gateway gets no tax line and no error, as before.
+// Cancelling an approved one, with nothing issued, says nothing of the tax it leaves (mr-marble SEL-UI-005).
 // Standalone: spec-local organizations, store, tax authority and rate, customer and product, through Mantle's order services.
 // Run: ./moq test mr-mantle --spec StorelessOrderTax
 const prefix = "SOT"
@@ -33,8 +34,8 @@ function taxLines(orderId) {
         .sort((a, b) => String(a.parent).localeCompare(String(b.parent)))
 }
 const total = orderId => toDecimal(one("mantle.order.OrderHeader", {orderId}).grandTotal ?? 0)
-// a storeless order of the organization for the customer, at its address, with one line of two widgets at 100.00
-function storelessOrder(vendorPartyId) {
+// a storeless order of the organization for the customer, at its address, with one line of two widgets (or of another product) at 100.00
+function storelessOrder(vendorPartyId, productId = product) {
     const made = order("create#Order", {
         vendorPartyId,
         customerPartyId: customer,
@@ -47,7 +48,7 @@ function storelessOrder(vendorPartyId) {
     const line = order("create#OrderItem", {
         orderId: made.orderId,
         orderPartSeqId: made.orderPartSeqId,
-        productId: product,
+        productId,
         quantity: "2",
         unitAmount: "100",
         requireInventory: false
@@ -79,6 +80,12 @@ spec({
             productId: product,
             productName: "Spec widget",
             productTypeEnumId: "PtAsset",
+            ownerPartyId: seller
+        })
+        make("mantle.product.Product", {
+            productId: prefix + "_VISIT",
+            productName: "Spec visit",
+            productTypeEnumId: "PtService",
             ownerPartyId: seller
         })
         // Utah sales tax, 6 % on goods and shipping, where the two sellers have nexus
@@ -136,6 +143,27 @@ feature("a storeless order is taxed through its seller's gateway, and retaxed wh
         changed.length == 1
         changed[0].amount.eq(toDecimal("18"))
         changedTotal.eq(toDecimal("318"))
+    }
+})
+
+feature("an approved order cancelled whole, or its one part, says nothing of the tax that stays as it was", {
+    when() {
+        const cancelled = service => {
+            // a service, so its approval reserves no stock
+            const {orderId, orderPartSeqId} = storelessOrder(seller, prefix + "_VISIT")
+            order("create#OrderItem", {orderId, orderPartSeqId, itemTypeEnumId: "ItemShipping", quantity: "1", unitAmount: "50"})
+            for (const statusId of ["OrderPlaced", "OrderApproved"]) order("update#OrderStatus", {orderId, statusId})
+            ec.message.clearAll()
+            order(service, {orderId, orderPartSeqId})
+            const messages = Array.from(ec.message.messages || []).join(" | ")
+            ec.message.clearAll()
+            return {messages, statusId: one("mantle.order.OrderHeader", {orderId}).statusId}
+        }
+        return {whole: cancelled("cancel#Order"), part: cancelled("cancel#OrderPart")}
+    },
+    then({whole, part}) {
+        whole.statusId == "OrderCancelled" && whole.messages == ""
+        part.statusId == "OrderCancelled" && part.messages == ""
     }
 })
 
