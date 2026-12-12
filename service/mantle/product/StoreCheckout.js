@@ -17,6 +17,7 @@
 // gatewayCapabilities (Shop P5's hosted checkout, P7's off-session).
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const admin = () => ec.resource.script("component://mr-mantle/service/mantle/product/StoreAdmin.js")
+const productWeights = () => ec.resource.script("component://mr-mantle/service/mantle/product/ProductWeights.js")
 const {find, one, rows, denied, call, ms, active, dateText, partyNames} = lib
 const S = "mantle.product.store."
 const RATE = S + "ProductStoreShippingRate"
@@ -417,8 +418,9 @@ function partMeasure(orderId, orderPartSeqId) {
         const quantity = num(item.quantity ?? 1)
         itemCount++
         amount += quantity * num(item.unitAmount ?? 0)
-        const dimension = one("mantle.product.ProductDimension", {productId: item.productId, dimensionTypeId: "ShippingWeight"})
-        weights.push({value: num(dimension?.value ?? 1) * quantity, uomId: dimension?.valueUomId || null})
+        // the catalog's weight, else the legacy dimension (ProductWeights.js; plans/Data-Model-Review.md, fault B4)
+        const dimension = productWeights().weightOf(item.productId)
+        weights.push({value: num(dimension?.value ?? 1) * quantity, uomId: dimension?.uomId || null})
     }
     return {itemCount, amount, weights, currencyUomId: header?.currencyUomId || null}
 }

@@ -1040,10 +1040,8 @@ along with this software (see the LICENSE.md file). If not, see
                     <set field="totalQuantity" from="totalQuantity.add(orderItem.quantity ?? 1)"/>
                     <set field="totalAmount" from="totalAmount.add(toDecimal(orderItem.quantity ?? 1).multiply(orderItem.unitAmount ?? 0))"/>
 
-                    <entity-find-one entity-name="mantle.product.ProductDimension" value-field="shippingWeight">
-                        <field-map field-name="productId" from="orderItem.productId"/>
-                        <field-map field-name="dimensionTypeId" value="ShippingWeight"/>
-                    </entity-find-one>
+                    <!-- the catalog's weight (ProductUomDimension), else the legacy dimension (ProductWeights.js) -->
+                    <set field="shippingWeight" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductWeights.js').weightOf(orderItem.productId)"/>
                     <!-- TODO: this assumes all weights are the same unit, add some unit conversion to a standard like WT_lb -->
                     <!-- NOTE: this defaults to 1, maybe make this configurable somehow -->
                     <set field="totalWeight" from="totalWeight.add(toDecimal(shippingWeight?.value ?? 1).multiply(orderItem.quantity))"/>

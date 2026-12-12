@@ -1941,23 +1941,15 @@ along with this software (see the LICENSE.md file). If not, see
 
             <set field="contentWeight" from="toDecimal(0)"/>
             <iterate list="pkgContentList" entry="pkgContent">
-                <entity-find-one entity-name="mantle.product.ProductDimension" value-field="weightDim" cache="true">
-                    <field-map field-name="productId" from="pkgContent.productId"/>
-                    <field-map field-name="dimensionTypeId" value="ShippingWeight"/>
-                </entity-find-one>
-                <if condition="weightDim == null">
-                    <entity-find-one entity-name="mantle.product.ProductDimension" value-field="weightDim" cache="true">
-                        <field-map field-name="productId" from="pkgContent.productId"/>
-                        <field-map field-name="dimensionTypeId" value="Weight"/>
-                    </entity-find-one>
-                </if>
+                <!-- the catalog's weight (ProductUomDimension), else the legacy dimension (ProductWeights.js) -->
+                <set field="weightDim" from="ec.resource.script('component://mr-mantle/service/mantle/product/ProductWeights.js').weightOf(pkgContent.productId)"/>
                 <if condition="weightDim?.value == null || toDecimal(weightDim.value).isZero()"><return type="danger" message="Product ${pkgContent.productId} has no Shipping Weight dimension value"/></if>
-                <if condition="!weightDim?.valueUomId"><return type="danger" message="Product ${pkgContent.productId} has no Shipping Weight dimension unit (UOM)"/></if>
+                <if condition="!weightDim?.uomId"><return type="danger" message="Product ${pkgContent.productId} has no Shipping Weight dimension unit (UOM)"/></if>
 
                 <set field="itemWeight" from="toDecimal(weightDim.value).multiply(pkgContent.quantity ?? 0)"/>
-                <if condition="weightUomId != weightDim.valueUomId">
+                <if condition="weightUomId != weightDim.uomId">
                     <service-call name="org.moqui.impl.BasicServices.convert#Uom" out-map="convertOut" out-map-add-to-existing="false"
-                            in-map="{uomId:weightDim.valueUomId, toUomId:weightUomId, amount:itemWeight}"/>
+                            in-map="{uomId:weightDim.uomId, toUomId:weightUomId, amount:itemWeight}"/>
                     <set field="itemWeight" from="convertOut.convertedAmount"/>
                 </if>
 

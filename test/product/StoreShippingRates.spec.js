@@ -101,7 +101,7 @@ function localStore(name) {
 }
 let orderCount = 0
 // an open order of the store: one part going to an address (its state and country), quantity units of the 2 lb product
-function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, unitAmount = 20) {
+function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, unitAmount = 20, productId = ids.product) {
     const orderId = prefix + "_SO_" + ++orderCount
     system(() => {
         const contactMechId = prefix + "_ADDR_" + orderCount
@@ -135,7 +135,7 @@ function order(productStoreId, stateProvinceGeoId, countryGeoId, quantity = 1, u
             orderItemSeqId: "01",
             orderPartSeqId: "01",
             itemTypeEnumId: "ItemProduct",
-            productId: ids.product,
+            productId,
             quantity,
             unitAmount
         })
@@ -173,6 +173,27 @@ spec({
                 productId: ids.product,
                 dimensionTypeId: "ShippingWeight",
                 value: 2,
+                valueUomId: "WT_lb"
+            })
+            // a box weighed through the catalog (ProductUomDimension), with a stale legacy weight beside it: the catalog's is
+            // the weight rated (plans/Data-Model-Review.md, fault B4)
+            ids.catalogProduct = prefix + "_CATALOG_BOX"
+            make("mantle.product.Product", {
+                productId: ids.catalogProduct,
+                productName: "Catalog box",
+                productTypeEnumId: "PtAsset"
+            })
+            make("mantle.product.ProductUomDimension", {
+                productUomDimensionId: prefix + "_CATALOG_WT",
+                productId: ids.catalogProduct,
+                uomDimensionTypeId: "ShippingWeight",
+                value: 3,
+                uomId: "WT_lb"
+            })
+            make("mantle.product.ProductDimension", {
+                productId: ids.catalogProduct,
+                dimensionTypeId: "ShippingWeight",
+                value: 1,
                 valueUomId: "WT_lb"
             })
         })
@@ -266,12 +287,14 @@ feature("a store with rates charges the matching rate and delivers nothing where
         const heavy = order(ids.rated, "USA_TX", "USA", 6)
         const ontario = order(ids.rated, "CAN_ON", "CAN", 1)
         const tokyo = order(ids.rated, null, "JPN", 1)
+        const catalogHeavy = order(ids.rated, "USA_TX", "USA", 4, 20, ids.catalogProduct)
         const bulk = run("john.doe", C + "get#OrderShippingRatesBulk", {orderId: tokyo, orderPartSeqId: "01"})
         const bulkTexas = run("john.doe", C + "get#OrderShippingRatesBulk", {orderId: texas, orderPartSeqId: "01"})
         return {
             texas: localRate(texas),
             texasNextDay: localRate(texas, "ShMthNextDay"),
             heavy: localRate(heavy),
+            catalogHeavy: localRate(catalogHeavy),
             ontario: localRate(ontario),
             tokyo: localRate(tokyo),
             bulk: bulk.shippingRateInfoList || [],
@@ -286,6 +309,8 @@ feature("a store with rates charges the matching rate and delivers nothing where
         r.texasNextDay.total == 20
         // six 2 lb boxes: 12 lb, the heavier band
         r.heavy.total == 9
+        // four 3 lb boxes by the catalog's weight: 12 lb, the heavier band (the legacy 1 lb would make 4 lb)
+        r.catalogHeavy.total == 9
         r.ontario.total == 12
         r.tokyo.total == null
         r.tokyo.out.rateUnavailable == true
