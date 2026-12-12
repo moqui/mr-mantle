@@ -120,7 +120,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" title="Project" related="mantle.work.effort.WorkEffort" short-alias="project">
             <key-map field-name="projectWorkEffortId" related="workEffortId"/></relationship>
         <index name="MNT_WO_ASSET_MNT"><index-field name="assetMaintenanceId"/></index>
-        <index name="MNT_WO_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="MNT_WO_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <index name="MNT_WO_ASSET"><index-field name="assetId"/></index>
         <index name="MNT_WO_PROCEDURE"><index-field name="procedureWorkEffortId"/></index>
         <index name="MNT_WO_OUTAGE"><index-field name="resourceUnavailabilityId"/></index>
@@ -213,7 +214,8 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="MNT_SCH_ORG"><index-field name="organizationPartyId"/></index>
         <index name="MNT_SCH_ASSET"><index-field name="assetId"/></index>
         <index name="MNT_SCH_FACILITY"><index-field name="facilityId"/></index>
-        <index name="MNT_SCH_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="MNT_SCH_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.StatusType statusTypeId="MaintenanceSchedule" description="Maintenance Plan Status"/>
             <moqui.basic.StatusItem statusId="MschDraft" statusTypeId="MaintenanceSchedule" sequenceNum="1" description="Draft"/>

@@ -205,3 +205,48 @@ feature("Mantle apply#InvoicePayment and a reviewed settlement compete safely fo
         toDecimal(applied).compare(40) >= 0
     }
 })
+// two reviews confirmed at once under one client key: the key is unique on the review (PAYMENT_REVIEW_OPKEY_UQ), so one
+// applies and the other is refused; before, each passed its count of "a key another review used" (plans/Data-Model-Review.md,
+// fault T3)
+feature("two different reviews confirmed at once under one operation key apply once", {
+    when() {
+        const h = helper(),
+            payment = h.payment(f, "50"),
+            previews = [h.invoice(f, "20"), h.invoice(f, "20")].map(id =>
+                h.review(f, [{sourceKey: h.key("payment", payment), targetKey: h.key("invoice", id), amount: "20"}])
+            )
+        const args = {
+            requests: previews.map(p => ({
+                previewId: p.previewId,
+                inputFingerprint: p.inputFingerprint,
+                operationKey: "settle-one-key-two-reviews"
+            }))
+        }
+        const results = parallel(
+            2,
+            (thread, args) => {
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                try {
+                    return {result: call("mantle.account.PaymentServices.apply#Settlement", args.requests[thread])}
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return {error: error.message}
+                }
+            },
+            args,
+            {transaction: false, timeout: 30}
+        )
+        return {
+            results,
+            keyed: h.count("mantle.account.payment.PaymentReview", {operationKey: "settle-one-key-two-reviews"}),
+            applications: h.lib.rows("mantle.account.payment.PaymentApplication", {paymentId: payment}).length
+        }
+    },
+    then({results, keyed, applications}) {
+        results.filter(row => row.result).length == 1
+        results.filter(row => row.error).length == 1
+        keyed == 1
+        applications == 1
+    }
+})

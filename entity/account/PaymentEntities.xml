@@ -604,7 +604,9 @@ along with this software (see the LICENSE.md file). If not, see
             <index-field name="organizationPartyId"/>
             <index-field name="userId"/>
         </index>
-        <index name="PAYMENT_REVIEW_OPERATION">
+        <!-- unique: one review confirms under a key; two reviews confirmed at once under one key cannot both pass
+            (plans/Data-Model-Review.md, fault T3). A new name, so a database made before has it added. -->
+        <index name="PAYMENT_REVIEW_OPKEY_UQ" unique="true">
             <index-field name="operationKey"/>
         </index>
     </entity>

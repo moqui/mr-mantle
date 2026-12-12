@@ -222,6 +222,45 @@ feature("a claimant creates only their own claim; HR of the employer creates one
         state.claim = own.invoiceId
     }
 })
+// two first calls at once under one key make one claim: the key is unique for its creator (EXP_CLAIM_OPKEY_UQ), so the
+// second's insert fails and rolls back its invoice (plans/Data-Model-Review.md, fault T1)
+feature("two claims made at once under one operation key make one claim and one invoice", {
+    when() {
+        const results = parallel(
+            2,
+            (thread, args) => {
+                login(args.username)
+                ec.artifactExecution.disableAuthz()
+                try {
+                    const out = call(args.service, {expenseClaim: true, fromPartyId: args.partyId, purpose: "Parallel visit",
+                        operationKey: "EXP-PARALLEL"})
+                    return {invoiceId: out.invoiceId}
+                } catch (error) {
+                    ec.message.clearErrors()
+                    return {error: String(error.message || error)}
+                }
+            },
+            {username: state.uAna, partyId: state.ana, service: NEW_CLAIM},
+            {transaction: false, timeout: 30}
+        )
+        const claims = Array.from(
+            ec.entity.find("mantle.humanres.expense.ExpenseClaim").condition("operationKey", "EXP-PARALLEL").disableAuthz().list()
+        )
+        const invoices = ec.entity
+            .find("mantle.account.invoice.Invoice")
+            .condition({fromPartyId: state.ana, description: "Parallel visit"})
+            .disableAuthz()
+            .count()
+        // cancelled, so the later features find the claimant's draft as before
+        for (const claim of claims) run(state.uAna, E + "decide#Claim", {invoiceId: claim.invoiceId, decision: "cancel"})
+        return {results, claims: claims.length, invoices}
+    },
+    then({results, claims, invoices}) {
+        results.filter(row => row.invoiceId).length >= 1
+        claims == 1
+        invoices == 1
+    }
+})
 
 feature(
     "a receipt by mail is a draft line made once from the sender's work address; the claim is submitted once it is reviewed",

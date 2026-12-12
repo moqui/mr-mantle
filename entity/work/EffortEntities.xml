@@ -1353,7 +1353,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" related="mantle.work.effort.WorkEffort" short-alias="workEffort"/>
         <relationship type="one" title="WorkProcessPolicy" related="moqui.basic.Enumeration" short-alias="policy">
             <key-map field-name="processPolicyEnumId" related="enumId"/></relationship>
-        <index name="WE_PROC_POL_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_PROC_POL_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Process Policy" enumTypeId="WorkProcessPolicy"/>
             <moqui.basic.Enumeration enumId="WppPeopleChecklist" description="People lifecycle checklist" sequenceNum="1"
@@ -1451,7 +1452,8 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one-nofk" related="mantle.work.measurement.Measurement" short-alias="measurement"/>
         <index name="WE_CHECK_STEP"><index-field name="workEffortId"/></index>
         <index name="WE_CHECK_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <index name="WE_CHECK_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_CHECK_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Work Check Outcome" enumTypeId="WorkCheckOutcome"/>
             <moqui.basic.Enumeration enumId="WcoDone" description="Done" sequenceNum="1" enumTypeId="WorkCheckOutcome"/>
@@ -1526,6 +1528,7 @@ along with this software (see the LICENSE.md file). If not, see
         <relationship type="one" title="Root" related="mantle.work.effort.WorkEffort" short-alias="root">
             <key-map field-name="rootWorkEffortId" related="workEffortId"/></relationship>
         <index name="WE_AMEND_ROOT"><index-field name="rootWorkEffortId"/></index>
-        <index name="WE_AMEND_OPKEY"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T4) -->
+        <index name="WE_AMEND_OPKEY_UQ" unique="true"><index-field name="operationKey"/></index>
     </entity>
 </entities>

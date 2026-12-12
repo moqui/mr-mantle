@@ -2097,13 +2097,20 @@ function previewEmploymentChange(p) {
 function applyEmploymentChange(p) {
     const userScope = changeScope(p.changeKind)
     const operationKey = text(p.operationKey) || null
-    if (operationKey) {
-        const first = rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId}).find(
-            row => row.changeKindEnumId !== "EckHire" && row.partyRelationshipId === text(p.partyRelationshipId)
-        )
-        if (first) return Object.assign(changeAnswer(first), {repeated: true})
-    }
+    const firstOf = () =>
+        operationKey
+            ? rows(CHANGE, {operationKey, requestedByUserId: ec.user.userId}).find(
+                  row => row.changeKindEnumId !== "EckHire" && row.partyRelationshipId === text(p.partyRelationshipId)
+              )
+            : null
+    let first = firstOf()
+    if (first) return Object.assign(changeAnswer(first), {repeated: true})
     const employment = employmentIn(userScope, p.partyRelationshipId)
+    // the employment locked, then the key read again: of two first calls at once under one key, the second waits and
+    // answers the first's change (plans/Data-Model-Review.md, fault T6), as a leave request does
+    find(RELATIONSHIP, {partyRelationshipId: employment.partyRelationshipId}).forUpdate(true).one()
+    first = firstOf()
+    if (first) return Object.assign(changeAnswer(first), {repeated: true})
     // P23: a pay change names the salary revision it read (get#Compensation's payRevision), every other change the employment's
     const revision =
         text(p.changeKind) === "pay"

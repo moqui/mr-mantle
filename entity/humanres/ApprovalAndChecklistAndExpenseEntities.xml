@@ -304,7 +304,8 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="reservedRouteEnumId" related="enumId"/></relationship>
         <index name="EXP_CLAIM_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
         <index name="EXP_CLAIM_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
-        <index name="EXP_CLAIM_OPER"><index-field name="operationKey"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T1) -->
+        <index name="EXP_CLAIM_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="createdByUserId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Expense Claim Status" enumTypeId="ExpenseClaimStatus"/>
             <moqui.basic.Enumeration enumId="EcsDraft" description="Draft" sequenceNum="1" enumTypeId="ExpenseClaimStatus"/>
@@ -382,6 +383,8 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="EMP_ADV_PARTY"><index-field name="partyId"/><index-field name="statusEnumId"/></index>
         <index name="EMP_ADV_ORG"><index-field name="organizationPartyId"/><index-field name="statusEnumId"/></index>
         <index name="EMP_ADV_INVOICE"><index-field name="invoiceId"/></index>
+        <!-- unique: a retry under the key finds the first row, and two first calls at once cannot both write one (plans/Data-Model-Review.md, fault T6) -->
+        <index name="EMP_ADV_OPKEY_UQ" unique="true"><index-field name="operationKey"/><index-field name="requestedByUserId"/></index>
         <seed-data>
             <moqui.basic.EnumerationType description="Employee Advance Status" enumTypeId="EmployeeAdvanceStatus"/>
             <moqui.basic.Enumeration enumId="EasRequested" description="Waiting for approval" sequenceNum="1" enumTypeId="EmployeeAdvanceStatus"/>

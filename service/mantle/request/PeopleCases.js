@@ -418,10 +418,19 @@ function createCase(p) {
     const partyId = myPartyId()
     if (!partyId) denied("PERMISSION_DENIED", "Sign in to file a case")
     const operationKey = text(p.operationKey) || null
+    const earlierOf = () =>
+        operationKey
+            ? Array.from(find(CASE).condition("operationKey", operationKey).list()).find(
+                  row => one(REQUEST, {requestId: row.requestId})?.filedByPartyId === partyId
+              )
+            : null
+    let earlier = earlierOf()
+    if (earlier) return {requestId: earlier.requestId, created: false}
     if (operationKey) {
-        const earlier = Array.from(find(CASE).condition("operationKey", operationKey).list()).find(
-            row => one(REQUEST, {requestId: row.requestId})?.filedByPartyId === partyId
-        )
+        // the filer's party locked, then the key read again: of two first calls at once under one key, the second waits
+        // and answers the first's case (plans/Data-Model-Review.md, fault T2)
+        find("mantle.party.Party", {partyId}).forUpdate(true).one()
+        earlier = earlierOf()
         if (earlier) return {requestId: earlier.requestId, created: false}
     }
     const people = ec.resource.script("component://mr-mantle/service/mantle/humanres/People.js")
