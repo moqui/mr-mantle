@@ -5833,6 +5833,18 @@ function bounce(siteId, parts) {
             .count()
         if (reported < BOUNCES_TO_SUPPRESS)
             return 'Hard bounce for delivery ' + d.deliveryId + ' (' + reported + ' of ' + BOUNCES_TO_SUPPRESS + ')'
+        // the address stops for every sender, as a Marketing message's hard bounce stops it (plans/Data-Model-Review.md,
+        // fault S5; until forum mail is MessageDelivery rows, decision R11): a block of every organization, from the report
+        const address = Array.from(
+            find('moqui.security.UserAccount', { partyId: d.partyId }).orderBy('userId').limit(100).list(),
+        ).find((u) => u.disabled !== 'Y' && u.emailAddress)?.emailAddress
+        if (address)
+            ec.resource.script('component://mr-mantle/service/mantle/party/MessageSuppressions.js').addFromIntake({
+                destination: address,
+                reasonEnumId: 'MsrHardBounce',
+                sourceRef: 'forum delivery ' + d.deliveryId,
+                evidenceText: 'Forum delivery reports: ' + BOUNCES_TO_SUPPRESS + ' hard bounces of the member\'s mail',
+            })
         const key = {
             siteId,
             partyId: d.partyId,

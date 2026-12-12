@@ -604,6 +604,19 @@ function mail(v, scope, build, needsForum = true) {
         set(v, { state: 'suppressed' })
         return { state: 'suppressed' }
     }
+    // an address the ledger blocks for every organization (a hard bounce, a complaint, a staff block) gets no forum mail
+    // either: a public site has no organization, so its own blocks do not apply (plans/Data-Model-Review.md, fault S5;
+    // until forum mail is MessageDelivery rows, decision R11)
+    const blocked = ec.resource
+        .script('component://mr-mantle/service/mantle/party/MessageSuppressions.js')
+        .suppressedOf('MdcEmail', [ua.emailAddress], null)
+    if (blocked.suppressed.length) {
+        set(v, {
+            state: 'suppressed',
+            lastError: 'The address is suppressed: ' + (blocked.reasons[blocked.suppressed[0]] || 'blocked'),
+        })
+        return { state: 'suppressed' }
+    }
     const token = ec.user.randomString(64),
         host = one(S + 'PublicSiteHost', { siteId: v.siteId, canonical: 'Y' }),
         mountBase = (app) => {
