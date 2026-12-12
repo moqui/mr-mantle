@@ -32,7 +32,8 @@
     <userGroupPermissions userGroupId="ADMIN" userPermissionId="ORDER_APPROVE" fromDate="0"/>
     <!-- Purchasing's approvals and policies (impl-purchasing P1, §4, X4): PURCHASE_APPROVE decides a purchase request, award or
         supplier approval, PURCHASE_ORDER_APPROVE approves a purchase order part (approve#Order's purchase direction, P3),
-        PURCHASE_HOLD_RELEASE places and releases a Purchase hold reason (OrderHoldType OhtPurchase's enumCode), and
+        PURCHASE_HOLD_RELEASE places and releases a Purchase hold reason (OrderHoldType OhtPurchase's enumCode) and releases
+        a Change one a person placed on a purchase order, and
         PURCHASE_POLICY_EDIT keeps the buying and approval policies; SUPPLIER_SCORECARD_EDIT keeps a supplier's scorecard
         evaluations (mantle.party.SupplierServices). Granted to the Purchasing groups by the app's setup data. -->
     <userPermissions userPermissionId="PURCHASE_APPROVE" description="Purchase Approve"/>

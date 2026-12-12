@@ -724,7 +724,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.Enumeration enumId="OhtCredit" enumTypeId="OrderHoldType" sequenceNum="1" description="Credit"
                     enumCode="CREDIT_HOLD_RELEASE"/>
             <!-- a change hold is released by the groups that apply order changes (crosscut X4, impl-customer-service P1), not
-                by a sales order approver -->
+                by a sales order approver; one a person placed on a purchase order by PURCHASE_HOLD_RELEASE too
+                (PurchaseOrders.js releaseAllowed) -->
             <moqui.basic.Enumeration enumId="OhtChange" enumTypeId="OrderHoldType" sequenceNum="2" description="Change"
                     enumCode="ORDER_CHANGE_HOLD_RELEASE"/>
             <!-- a purchase hold is Purchasing's approver's to release (impl-purchasing X4), not a sales order approver's -->

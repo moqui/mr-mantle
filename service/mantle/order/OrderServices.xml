@@ -1510,7 +1510,8 @@ General Order Placement and eCommerce Usage
             or on the whole order), so one app's release never releases another's hold; a part's release touches only that
             part. Needs the permission the reason's type names (enumCode), or for a Manual reason the approver of its part's side
             (SALES_ORDER_APPROVE in a sales scope that covers the seller on a sales part, PURCHASE_ORDER_APPROVE on a purchase
-            part); refuses a released reason (HOLD_ALREADY_RELEASED)
+            part), or for a Change reason a person placed on a purchase part PURCHASE_HOLD_RELEASE (not a purchase revision's,
+            which its approval or cancel releases); refuses a released reason (HOLD_ALREADY_RELEASED)
             and a release without a comment. The order's organization (impl-sales P11, Customer Service F78, F12): a Manual,
             Change or Purchase reason is released only by a user who works for the order's organization (HOLD_UNAVAILABLE
             otherwise, as for a missing reason); a Credit or Payment reason's owner service checks it (release#CreditHold does), and
@@ -1530,9 +1531,7 @@ General Order Placement and eCommerce Usage
             <if condition="reason == null"><return error="true" message="HOLD_UNAVAILABLE: The hold is not available"/></if>
             <entity-find-one entity-name="moqui.basic.Enumeration" value-field="holdType" disable-authz="true">
                 <field-map field-name="enumId" from="reason.holdTypeEnumId"/></entity-find-one>
-            <!-- a Manual reason also by the approver of its part's side (PurchaseOrders.js manualHoldAllowed) -->
-            <if condition="!ec.user.hasPermission(holdType.enumCode) &amp;&amp; !(reason.holdTypeEnumId == 'OhtManual'
-                    &amp;&amp; ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js').manualHoldAllowed(reason.orderId, reason.orderPartSeqId || null))">
+            <if condition="!ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseOrders.js').releaseAllowed(reason)">
                 <return error="true" message="PERMISSION_DENIED: ${holdType.enumCode} authority is required"/></if>
             <set field="orderId" from="reason.orderId"/>
             <set field="orderPartSeqId" from="reason.orderPartSeqId || null"/>

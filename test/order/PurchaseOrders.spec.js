@@ -357,7 +357,16 @@ feature(
                 releaseComment: "Price confirmed"
             })
             const manual = run(state.buyer, O + "hold#Order", {orderId, holdTypeEnumId: "OhtManual"})
+            // a Change hold of the buyer's (mr-marble BUY-UI-010): not theirs to release, the approver's as a Purchase one
+            const change = run(state.buyer, O + "hold#Order", {orderId, holdTypeEnumId: "OhtChange", holdComment: "Other color"})
+            const releaseChange = who =>
+                run(who, O + "release#OrderHold", {orderHoldReasonId: change.orderHoldReasonId, releaseComment: "Agreed"})
+            const changeRefused = releaseChange(state.buyer)
+            const changeReleased = releaseChange(state.approver)
             return {
+                change,
+                changeRefused,
+                changeReleased,
                 held,
                 heldStatus,
                 buyerRelease,
@@ -367,7 +376,9 @@ feature(
                 manual
             }
         },
-        then({held, heldStatus, buyerRelease, released, status, other, manual}) {
+        then({held, heldStatus, buyerRelease, released, status, other, manual, change, changeRefused, changeReleased}) {
+            change.error == "" && changeRefused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
+            changeReleased.error == "" && changeReleased.statusId == "OrderApproved"
             held.error == ""
             heldStatus == "OrderHold"
             buyerRelease.error.includes("PURCHASE_HOLD_RELEASE")

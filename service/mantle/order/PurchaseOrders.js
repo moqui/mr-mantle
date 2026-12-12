@@ -551,6 +551,23 @@ function holdAllowed(orderId, orderPartSeqId, holdTypeEnumId, enumCode) {
         )
     )
 }
+// Whether the user releases an open hold reason (an OrderHoldReason row): the permission its type names; for a Manual one also
+// the approver of its part's side (manualHoldAllowed); for a Change one a person placed on a purchase order also who releases a
+// Purchase hold there (PURCHASE_HOLD_RELEASE), as its buyers place both. A revision's Change hold (sourceId) is the revision's
+// lock, which its approval or cancel releases, so it keeps the type's permission alone.
+function releaseAllowed(reason) {
+    const {holdTypeEnumId, orderId} = reason
+    const orderPartSeqId = reason.orderPartSeqId || null
+    const enumCode = one("moqui.basic.Enumeration", {enumId: holdTypeEnumId})?.enumCode
+    if (enumCode && ec.user.hasPermission(enumCode)) return true
+    if (holdTypeEnumId === "OhtManual") return manualHoldAllowed(orderId, orderPartSeqId)
+    return (
+        holdTypeEnumId === "OhtChange" &&
+        blank(reason.sourceId) &&
+        ec.user.hasPermission("PURCHASE_HOLD_RELEASE") &&
+        allPurchase(orderId, orderPartSeqId)
+    )
+}
 // hold#Order's and release#OrderHold's organization and direction check (impl-sales P11, Customer Service F78, F12): null when the
 // user works for the internal organization of each part (the seller of a sales part, the buyer of a purchase part, either of a part
 // between two internal organizations) or administers every organization, else the refusal; a Purchase reason only on a purchase part.
@@ -702,6 +719,7 @@ const operations = {create, update, storeItem, removeItem, place, cancel, clone,
     mayApprovePart,
     manualHoldAllowed,
     holdAllowed,
+    releaseAllowed,
     holdScopeRefusal,
     allPurchase,
     execute: (op, parameters) => {

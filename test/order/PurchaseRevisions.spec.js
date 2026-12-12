@@ -662,20 +662,30 @@ feature(
                 itemChanges: [{orderItemSeqId: "01", quantity: 3}],
                 reason: "More"
             })
+            const hold = rows("mantle.order.OrderHoldReason", {orderId}).find(row => !row.releasedDate)
+            const release = () =>
+                run(state.approver, O + "release#OrderHold", {
+                    orderHoldReasonId: hold.orderHoldReasonId,
+                    releaseComment: "Let it through"
+                })
+            // PURCHASE_HOLD_RELEASE releases a person's Change hold, never a revision's
+            call("create#moqui.security.UserGroupPermission", {
+                userGroupId: state.approver,
+                userPermissionId: "PURCHASE_HOLD_RELEASE",
+                fromDate: since
+            })
+            const refused = release()
             call("create#moqui.security.UserGroupPermission", {
                 userGroupId: state.approver,
                 userPermissionId: "ORDER_CHANGE_HOLD_RELEASE",
                 fromDate: since
             })
-            const hold = rows("mantle.order.OrderHoldReason", {orderId}).find(row => !row.releasedDate)
-            const released = run(state.approver, O + "release#OrderHold", {
-                orderHoldReasonId: hold.orderHoldReasonId,
-                releaseComment: "Let it through"
-            })
-            return {orderId, applied, released}
+            const released = release()
+            return {orderId, applied, refused, released}
         },
-        then({orderId, applied, released}) {
+        then({orderId, applied, refused, released}) {
             applied.error == ""
+            refused.error.includes("ORDER_CHANGE_HOLD_RELEASE")
             released.error == ""
             statusOf(orderId) == "OrderPlaced"
         }
