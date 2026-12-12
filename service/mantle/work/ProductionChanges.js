@@ -312,7 +312,10 @@ function substitute(p) {
         const why = reasonOf(run, p)
         if (pendingOf(run, "PchtSubstitution").some(row => row.productionRunLineId === line.productionRunLineId))
             denied("CHANGE_PENDING", "A substitute of " + productName(line.productId) + " waits for a supervisor already")
-        const supervisor = access.has("PRODUCTION_SUPERVISE")
+        // a supervisor's own request is applied at once only where the policy lets supervisors approve their own
+        // (allowSelfApproval; plans/Data-Model-Review.md, fault S3)
+        const supervisor =
+            access.has("PRODUCTION_SUPERVISE") && productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
         // after release a substitute is an amendment of the run's lines (§4: no change after release but a reviewed one), so
         // it always waits for a supervisor; the policy's substituteApproval N lets a draft's apply at once
         const needsApproval =
@@ -359,6 +362,12 @@ function substitute(p) {
         if (action === "refuse") answer = refuseChange(run, change, p, "ProductionSubstitution")
         else {
             // a decision revalidates the request: the run at its revision, the candidate still allowed, the quantity left
+            productionPolicy().refuseOwnApproval(
+                run.ownerPartyId,
+                run.facilityId,
+                change.requestedByUserId,
+                "substitution " + change.productionChangeId
+            )
             if (revisionOf(run) !== Number(change.runRevision))
                 denied("CHANGE_STALE", "Work order " + run.workEffortId + " changed since the substitute was asked; ask again")
             const line = lineOf(run, change.productionRunLineId, ["PrlrMaterial"], true)
@@ -789,6 +798,14 @@ function applyAmendment(run, change, amendment) {
     clearNotices("ProductionAmendment", change.productionChangeId)
     return revision
 }
+// Whether the user may give the supervisor's review of an amendment: a supervisor, and not the one who asked for it unless
+// the policy lets supervisors approve their own (plans/Data-Model-Review.md, fault S3).
+function maySupervise(change) {
+    if (!access.has("PRODUCTION_SUPERVISE")) return false
+    if (!change.requestedByUserId || change.requestedByUserId !== ec.user.userId) return true
+    const run = one(WORK, {workEffortId: change.workEffortId})
+    return !!run && productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
+}
 // The reviews an amendment still needs, and whether the user gives one of them.
 function reviewsOf(change) {
     const method = !change.methodApprovedByUserId,
@@ -796,7 +813,7 @@ function reviewsOf(change) {
     return {
         method,
         supervisor,
-        canGive: (method && access.has("METHOD_APPROVE")) || (supervisor && access.has("PRODUCTION_SUPERVISE"))
+        canGive: (method && access.has("METHOD_APPROVE")) || (supervisor && maySupervise(change))
     }
 }
 // The user's reviews stamped on the amendment; applied once both are given, else the next reviewers told.
@@ -804,7 +821,7 @@ function review(run, change, amendment) {
     const fields = {productionChangeId: change.productionChangeId}
     if (!change.methodApprovedByUserId && access.has("METHOD_APPROVE"))
         Object.assign(fields, {methodApprovedByUserId: ec.user.userId, methodApprovedDate: ec.user.nowTimestamp})
-    if (!change.supervisorApprovedByUserId && access.has("PRODUCTION_SUPERVISE"))
+    if (!change.supervisorApprovedByUserId && maySupervise(change))
         Object.assign(fields, {supervisorApprovedByUserId: ec.user.userId, supervisorApprovedDate: ec.user.nowTimestamp})
     if (Object.keys(fields).length > 1) call("update#" + CHANGE, fields)
     const current = one(CHANGE, {productionChangeId: change.productionChangeId})

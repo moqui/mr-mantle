@@ -409,7 +409,9 @@ feature("an approved substitute is issued, the original's demand drops, and an a
     }
 })
 
-feature("a supervisor's own substitute applies at once, and a refused one leaves the line as it was", {
+// a supervisor's own substitute waits for another supervisor: the policy's allowSelfApproval is N by default
+// (plans/Data-Model-Review.md, fault S3)
+feature("a supervisor's own substitute waits for another supervisor, and a refused one leaves the line as it was", {
     when() {
         const workEffortId = released(5)
         const rm2 = lineOf(workEffortId, "PCH_RM2").productionRunLineId
@@ -421,6 +423,18 @@ feature("a supervisor's own substitute applies at once, and a refused one leaves
             substituteProductId: "PCH_ALT",
             quantity: 2,
             reason: "Use the equivalent"
+        })
+        const ownApproval = run("pch_super", P + "substitute#ProductionMaterial", {
+            operationKey: key(),
+            workEffortId,
+            action: "approve",
+            productionChangeId: own.result?.productionChangeId
+        })
+        const otherApproval = run("pch_lead", P + "substitute#ProductionMaterial", {
+            operationKey: key(),
+            workEffortId,
+            action: "approve",
+            productionChangeId: own.result?.productionChangeId
         })
         const asked = run("pch_planner", P + "substitute#ProductionMaterial", {
             operationKey: key(),
@@ -446,6 +460,8 @@ feature("a supervisor's own substitute applies at once, and a refused one leaves
         })
         return {
             own,
+            ownApproval,
+            otherApproval,
             asked,
             noReason,
             refused,
@@ -454,7 +470,9 @@ feature("a supervisor's own substitute applies at once, and a refused one leaves
         }
     },
     then(x) {
-        x.own.result.resultCode === "APPLIED"
+        x.own.result.resultCode === "REQUESTED"
+        x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
+        x.otherApproval.result.resultCode === "APPLIED"
         x.asked.result.resultCode === "REQUESTED"
         x.noReason.error.includes("REASON_REQUIRED")
         x.refused.result.resultCode === "REFUSED"

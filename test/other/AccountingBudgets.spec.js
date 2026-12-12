@@ -144,6 +144,13 @@ feature("a budget editor drafts a budget that another user approves as revision 
         const ownId = budgets("create#Budget", {timePeriodId: yearId, description: "Own draft"}).budgetId
         budgets("store#BudgetItem", {budgetId: ownId, glAccountId: controlAccount, amount: 10})
         const selfApproval = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: ownId, action: "approve"})
+        // nor another's draft whose amounts they wrote (plans/Data-Model-Review.md, fault S3)
+        login(users.gl)
+        const editedId = budgets("create#Budget", {timePeriodId: yearId, description: "Draft the approver edits"}).budgetId
+        budgets("store#BudgetItem", {budgetId: editedId, glAccountId: controlAccount, amount: 20})
+        login(users.approver)
+        budgets("store#BudgetItem", {budgetId: editedId, glAccountId: spreadAccount, amount: 25})
+        const changerApproval = refused("mantle.other.BudgetServices.change#BudgetState", {budgetId: editedId, action: "approve"})
         const approved = budgets("change#BudgetState", {budgetId, action: "approve"})
         login(users.gl)
         const draftEdit = refused("mantle.other.BudgetServices.store#BudgetItemsSubPeriods", {
@@ -155,6 +162,7 @@ feature("a budget editor drafts a budget that another user approves as revision 
             party,
             editorApproves,
             selfApproval,
+            changerApproval,
             approved,
             draftEdit,
             budget: one("mantle.other.budget.Budget", {budgetId}),
@@ -162,10 +170,12 @@ feature("a budget editor drafts a budget that another user approves as revision 
             reviews: rows("mantle.other.budget.BudgetReview", {budgetId})
         }
     },
-    then({party, editorApproves, selfApproval, approved, draftEdit, budget, contents, reviews}) {
+    then({party, editorApproves, selfApproval, changerApproval, approved, draftEdit, budget, contents, reviews}) {
         party.changed == true
         editorApproves.includes("PERMISSION_DENIED")
         selfApproval.includes("SELF_APPROVAL_DENIED")
+        changerApproval.includes("SELF_APPROVAL_DENIED")
+        changerApproval.includes("You changed")
         approved.statusId == "BudgetApproved"
         approved.revisionSeqId == "000"
         budget.statusId == "BudgetApproved"

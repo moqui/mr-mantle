@@ -45,6 +45,7 @@ const fields = [
     {name: "firstPieceInspection", group: "consumption", label: "First-piece inspection", kind: "indicator", default: "N"},
     {name: "completeOnFinalReceipt", group: "consumption", label: "Complete on final receipt", kind: "indicator", default: "N"},
     {name: "strictRelease", group: "consumption", label: "Strict release", kind: "indicator", default: "N"},
+    {name: "allowSelfApproval", group: "consumption", label: "Supervisors approve their own", kind: "indicator", default: "N"},
     {
         name: "timeLogEnforcementEnumId",
         group: "timeAndCost",
@@ -193,6 +194,18 @@ function effective(organizationPartyId, facilityId, at) {
 // The policy a run keeps: as of its release time (its owner, at its facility), or now for a draft. Internal.
 function runPolicy(run) {
     return effective(run.ownerPartyId, run.facilityId, run.productionReleaseDate || ec.user.nowTimestamp).policy
+}
+// Self-approval (plans/Data-Model-Review.md, fault S3): whether the policy in effect now lets a supervisor approve what
+// they reported or asked for themselves (allowSelfApproval Y). With N, the default, another supervisor approves it, as
+// another finance approver approves an invoice the user changed. Internal.
+function selfApprovalAllowed(organizationPartyId, facilityId) {
+    return effective(organizationPartyId, facilityId, ec.user.nowTimestamp).policy.allowSelfApproval === "Y"
+}
+// Refuse the user's approval of `what` when they asked for it (requestedByUserId) and the policy does not allow it.
+function refuseOwnApproval(organizationPartyId, facilityId, requestedByUserId, what) {
+    if (!requestedByUserId || requestedByUserId !== ec.user.userId) return
+    if (selfApprovalAllowed(organizationPartyId, facilityId)) return
+    denied("SELF_APPROVAL_DENIED", "You asked for " + what + "; another supervisor must approve it")
 }
 // The scrap allowance of a material line: how much of the stock unit issue#ProductionMaterial may issue beyond the line's
 // quantity, the run's over-consumption tolerance (as of its release) of the line's quantity; zero with no policy.
@@ -509,6 +522,8 @@ const operations = {resolve, store, findReasons, storeReasons}
     fields,
     effective,
     runPolicy,
+    selfApprovalAllowed,
+    refuseOwnApproval,
     overConsumeAllowance,
     activeReason,
     execute: (op, parameters) => {

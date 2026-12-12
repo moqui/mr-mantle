@@ -584,6 +584,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="firstPieceInspection"/>
             <parameter name="completeOnFinalReceipt"/>
             <parameter name="strictRelease"/>
+            <parameter name="allowSelfApproval"><description>Y: a supervisor may approve what they reported or asked for
+                themselves; N (the default) leaves it to another supervisor</description></parameter>
             <parameter name="timeLogEnforcementEnumId"/>
             <parameter name="machineRuntimeEnumId"/>
             <parameter name="workTypeEnumId"/>
@@ -2345,8 +2347,9 @@ along with this software (see the LICENSE.md file). If not, see
             and any other product is refused. Applying it adds a material line of the substitute beside the original (its
             operation and BOM line, substituteOfLineId), lowers the original by what moved, rewrites the WeptConsume rows so
             planning does not count the demand twice, and counts the revision up; on a released run this is an amendment of
-            its lines, audit-logged. A supervisor's own request, or one under a policy with substituteApproval N, applies at
-            once; otherwise the organization's supervisors are told (ProductionSubstitution) and the decision revalidates the
+            its lines, audit-logged. A supervisor's own request where the policy's allowSelfApproval is Y, or one under a policy
+            with substituteApproval N, applies at once; a supervisor's approval of their own request is refused
+            (SELF_APPROVAL_DENIED) unless allowSelfApproval is Y; otherwise the organization's supervisors are told (ProductionSubstitution) and the decision revalidates the
             request. A retry with the same operation key answers the first. Refuses a run outside the user's organizations
             (RECORD_UNAVAILABLE), a closed one (RUN_CLOSED), a released one under strictRelease (STRICT_RELEASE), a changed
             revision (REVISION_REQUIRED, REVISION_CHANGED, CHANGE_STALE), a line of another run or a substitute line

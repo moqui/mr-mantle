@@ -29,6 +29,7 @@ const time = ec.resource.script("component://mr-mantle/service/mantle/work/Produ
 const {find, one, rows, ms, call, denied, access} = lib
 const payables = () => ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js")
 const planning = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPlanning.js")
+const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 
 const WORK = "mantle.work.effort.WorkEffort",
     CHANGE = "mantle.work.production.ProductionScheduleChange",
@@ -559,6 +560,10 @@ function apply(p) {
             denied("SCHEDULE_CONFLICT", checked.conflicts.map(row => row.message).join("; ") + ". A supervisor may override it")
         if (!canOverride()) denied("OVERRIDE_NOT_PERMITTED", "PRODUCTION_SUPERVISE is required to override a conflict")
         if (blank(p.reason)) denied("REASON_REQUIRED", "Give the reason for the override")
+        // a supervisor's own override is asked for and another supervisor applies it, unless the policy allows it
+        // (plans/Data-Model-Review.md, fault S3)
+        if (!productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId))
+            denied("SELF_APPROVAL_DENIED", "Ask for the override; another supervisor applies it")
     }
     const {change, changeText} = writeChange(operation, run, target, "SckMove", p, checked, checked.conflicts.length > 0)
     return posting.complete(begun.op, run.ownerPartyId, CHANGE, change.scheduleChangeId, {
@@ -665,6 +670,12 @@ function approve(p) {
     const {operation, run} = operationOf(ctx, userScope, request.workEffortId, true)
     const settled = posting.settled(begun.op)
     if (settled) return settled
+    productionPolicy().refuseOwnApproval(
+        run.ownerPartyId,
+        run.facilityId,
+        request.requestedByUserId,
+        "schedule override " + request.scheduleChangeId
+    )
     if (Number(request.fromRevision || 0) !== revisionOf(operation) || Number(request.runRevision || 0) !== runRevisionOf(run))
         denied("REVISION_CHANGED", "Operation " + operation.workEffortId + " changed since the request; refuse it and ask again")
     const target = {facilityId: request.toFacilityId, fromMs: ms(request.toStartDate), thruMs: ms(request.toEndDate)}

@@ -397,6 +397,10 @@ along with this software (see the LICENSE.md file). If not, see
             row</description></field>
         <field name="strictRelease" type="text-indicator" enable-audit-log="true"><description>Y: a released run is never
             amended; a method change needs a linked new run (impl-manufacturing §4, P9); N with no row</description></field>
+        <field name="allowSelfApproval" type="text-indicator" enable-audit-log="true"><description>Y: a supervisor may
+            approve what they reported or asked for themselves (a loss over its threshold, an overproduction request, a
+            downtime, a schedule override, a substitution or an amendment); N with no row, when another supervisor
+            approves it (plans/Data-Model-Review.md, fault S3)</description></field>
         <!-- time and cost -->
         <field name="timeLogEnforcementEnumId" type="id" enable-audit-log="true"><description>ProductionTimeLog: whether an
             operation's completion needs person time logged</description></field>

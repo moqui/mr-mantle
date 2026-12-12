@@ -555,10 +555,14 @@ function lossPlan(userScope, run, p) {
     }
     const reason = lossReason(run, type, p)
     // above the reason's threshold (a percent of the line's quantity) a loss waits for a supervisor, unless one records it
+    // and the policy lets a supervisor approve their own (allowSelfApproval; plans/Data-Model-Review.md, fault S3)
     const base = dec(line.stockQuantity)
     const percent = base.compare(0) > 0 ? quantity.multiply(toDecimal(100)).divide(base, 6, "HALF_UP") : zero()
     const exceptional = reason.threshold != null && percent.compare(dec(reason.threshold)) > 0
-    const supervisor = access.has("PRODUCTION_SUPERVISE")
+    const supervisor =
+        exceptional &&
+        access.has("PRODUCTION_SUPERVISE") &&
+        productionPolicy().selfApprovalAllowed(run.ownerPartyId, run.facilityId)
     return {
         type,
         quantity,
@@ -952,6 +956,12 @@ function approveException(p) {
             denied("NOT_PENDING", "Loss " + loss.productionLossId + " is " + statusText(loss.statusId))
         let effects = {}
         if (decision === "approve") {
+            productionPolicy().refuseOwnApproval(
+                run.ownerPartyId,
+                run.facilityId,
+                loss.requestedByUserId,
+                "loss " + loss.productionLossId
+            )
             if (!openStatuses.includes(run.statusId))
                 denied("RUN_NOT_OPEN", "Work order " + run.workEffortId + " is " + runText(run.statusId))
             effects = applyLoss(userScope, run, loss)
@@ -992,6 +1002,12 @@ function approveException(p) {
     const line = lineOf(run, event.productionRunLineId, outputRoles, true)
     const quantity = blank(p.quantity) ? dec(event.quantity) : dec(p.quantity)
     if (decision === "approve") {
+        productionPolicy().refuseOwnApproval(
+            run.ownerPartyId,
+            run.facilityId,
+            event.requestedByUserId || event.createdByUserId,
+            "overproduction request " + event.productionQuantityEventId
+        )
         if (quantity.compare(0) <= 0) denied("QUANTITY_INVALID", "Give a quantity above zero")
         call("update#" + LINE, {
             productionRunLineId: line.productionRunLineId,

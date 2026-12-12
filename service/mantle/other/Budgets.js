@@ -181,6 +181,20 @@ function recordRevision(budgetId, revisionSeqId, description) {
     })
 }
 
+// Whether the user wrote any of a budget's amounts: its creator is not alone in being refused its approval, as an invoice's
+// changers are not (SEC-BOS-126; plans/Data-Model-Review.md, fault S3). BudgetItem.amount is audited on create and update,
+// so the audit log knows who wrote each; a budget is approved once, from its draft, so every row is the draft's. Until the
+// approval model's contributor rows (plans/Data-Model-Review.md, M5) take this over.
+function changedItemsBy(budgetId, userId) {
+    if (!userId) return false
+    return (
+        find("moqui.entity.EntityAuditLog")
+            .condition({changedEntityName: ITEM, pkPrimaryValue: budgetId, changedByUserId: userId})
+            .disableAuthz()
+            .count() > 0
+    )
+}
+
 function approve(p) {
     const scope = budgetScope(p.budgetId, "BUDGET_APPROVE", true)
     if (scope.statusId !== "BudgetDraft") denied("STATE_TRANSITION_INVALID", "Only a draft budget is approved")
@@ -188,9 +202,15 @@ function approve(p) {
     if (!items.length) denied("BUDGET_EMPTY", "A budget needs an amount for at least one account")
     requireDistribution(items, scope.budget.currencyUomId)
     const preference = policy.preference(scope.organizationPartyId)
-    const selfApproved = scope.budget.createdByUserId === ec.user.userId
+    const changedItems = changedItemsBy(p.budgetId, ec.user.userId)
+    const selfApproved = scope.budget.createdByUserId === ec.user.userId || changedItems
     if (selfApproved && preference.allowAccountingSelfApproval !== "Y")
-        denied("SELF_APPROVAL_DENIED", "Another finance approver must approve this budget")
+        denied(
+            "SELF_APPROVAL_DENIED",
+            changedItems
+                ? "You changed this budget's amounts; another finance approver must approve it"
+                : "Another finance approver must approve this budget"
+        )
     if (scope.budget.statusId !== "BudgetDraft") call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetDraft"})
     call("update#" + BUDGET, {budgetId: p.budgetId, statusId: "BudgetApproved"})
     call("create#mantle.other.budget.BudgetReview", {

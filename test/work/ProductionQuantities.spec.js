@@ -183,6 +183,8 @@ spec({
         user("PPQ_METHOD", ["METHOD_VIEW", "METHOD_EDIT", "METHOD_APPROVE", "METHOD_RESOURCES"])
         user("PPQ_PLANNER", ["PRODUCTION_PLAN", "PRODUCTION_VIEW", "METHOD_VIEW"])
         user("PPQ_SUPER", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
+        // another supervisor, who approves what the first reported (plans/Data-Model-Review.md, fault S3)
+        user("PPQ_SUPER2", ["PRODUCTION_SUPERVISE", "PRODUCTION_VIEW", "PRODUCTION_OPERATE"])
         user("PPQ_OPERATOR", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW", "STOCK_ISSUE"])
         user("PPQ_NOSTOCK", ["PRODUCTION_OPERATE", "PRODUCTION_VIEW"])
         user("PPQ_READER", ["PRODUCTION_VIEW"])
@@ -650,11 +652,20 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             decision: "refuse",
             reason: "Recount"
         })
-        // a supervisor's own loss above the threshold is approved as it is recorded
+        // a supervisor's own loss above the threshold waits for another supervisor: the policy's allowSelfApproval is N by
+        // default (plans/Data-Model-Review.md, fault S3)
         const supervisor = loss("ppq_super", r.workEffortId, {
             lossTypeEnumId: "PltOutputScrap",
             quantity: 2,
             reasonCode: "PPQ_BIG"
+        })
+        const ownApproval = run("ppq_super", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionLossId: supervisor.result?.productionLossId
+        })
+        const otherApproval = run("ppq_super2", P + "approve#ProductionException", {
+            operationKey: key(),
+            productionLossId: supervisor.result?.productionLossId
         })
         return {
             r,
@@ -665,6 +676,8 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             refusedNoReason,
             refused,
             supervisor,
+            ownApproval,
+            otherApproval,
             read: quantities("ppq_reader", r.workEffortId),
             found: run("ppq_reader", P + "find#ProductionLosses", {workEffortId: r.workEffortId}),
             pendingFound: run("ppq_reader", P + "find#ProductionLosses", {statusId: "PlsRefused", workEffortId: r.workEffortId}),
@@ -682,7 +695,9 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
         x.approved.result.resultCode == "APPROVED"
         x.refusedNoReason.error.includes("REASON_REQUIRED")
         x.refused.result.resultCode == "REFUSED"
-        x.supervisor.result.statusId == "PlsApproved"
+        x.supervisor.result.statusId == "PlsPending"
+        x.ownApproval.error.includes("SELF_APPROVAL_DENIED")
+        x.otherApproval.result.resultCode == "APPROVED"
         outputRow(x.read).scrap == "5"
         outputRow(x.read).pendingLoss == "0"
         x.found.lossRowsCount == 4
@@ -692,6 +707,35 @@ feature("a loss above its reason's threshold waits for a supervisor, who approve
             topic: "ProductionLossApproval",
             recordId: x.big.result.productionLossId
         }).length == 1
+    }
+})
+
+// with the policy's allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded
+// (plans/Data-Model-Review.md, fault S3)
+feature("with allowSelfApproval Y a supervisor's own loss above the threshold is approved as it is recorded", {
+    when() {
+        const r = runningRun(10)
+        // the organization's row in effect, which this change ends (its start is the change's expected start)
+        const inEffect = Array.from(
+            ec.entity
+                .find("mantle.work.production.ProductionPolicy")
+                .condition({organizationPartyId: org})
+                .disableAuthz()
+                .orderBy("-fromDate")
+                .list()
+        ).find(row => !row.thruDate && (!row.facilityId || row.facilityId == "_NA_"))
+        const policy = run("ppq_admin", P + "store#ProductionPolicy", {
+            organizationPartyId: org,
+            allowSelfApproval: "Y",
+            expectedFromDate: inEffect ? inEffect.fromDate : null,
+            changeReason: "Supervisors approve their own"
+        })
+        const own = loss("ppq_super", r.workEffortId, {lossTypeEnumId: "PltOutputScrap", quantity: 2, reasonCode: "PPQ_BIG"})
+        return {policy, own}
+    },
+    then(x) {
+        x.policy.error == ""
+        x.own.result.statusId == "PlsApproved"
     }
 })
 

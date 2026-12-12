@@ -10,6 +10,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const facilityScope = ec.resource.script("component://mr-mantle/service/mantle/facility/FacilityScope.js")
 const {find, one, rows, call, denied, access, dateText, ms} = lib
+const productionPolicy = () => ec.resource.script("component://mr-mantle/service/mantle/work/ProductionPolicy.js")
 
 const DOWNTIME = "mantle.work.production.ProductionDowntime",
     OUTAGE = "mantle.work.effort.ResourceUnavailability",
@@ -279,6 +280,13 @@ function approve(userScope, p) {
     if (row.approvalRequired !== "Y")
         denied("APPROVAL_NOT_REQUIRED", "Downtime " + row.productionDowntimeId + " needs no approval")
     if (row.approvedByUserId) denied("DOWNTIME_APPROVED", "Downtime " + row.productionDowntimeId + " is already approved")
+    // not the reporter's, unless the policy allows it (plans/Data-Model-Review.md, fault S3)
+    productionPolicy().refuseOwnApproval(
+        row.organizationPartyId,
+        row.facilityId,
+        row.reportedByUserId,
+        "downtime " + row.productionDowntimeId
+    )
     call("update#" + DOWNTIME, {
         productionDowntimeId: row.productionDowntimeId,
         approvedByUserId: ec.user.userId,
