@@ -78,7 +78,7 @@
         </actions>
     </service>
     <service verb="download" noun="Blob" authenticate="anonymous-all" allow-remote="false">
-        <description>A file's raw content: file (filename, mimeType, size, inline) with text or bytes. The type is text/plain, a raster image's, or application/octet-stream, never one a browser runs. Refused (notAvailable) for a file kept in Git LFS. Not Found as get#Blob.</description>
+        <description>A file's raw content: file (filename, mimeType, size, inline) with text or bytes. The type is text/plain, a raster image's, a video's (mp4, m4v, webm, mov), or application/octet-stream, never one a browser runs. Text, images and videos are inline. Refused (notAvailable) for a file kept in Git LFS. Not Found as get#Blob.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions>

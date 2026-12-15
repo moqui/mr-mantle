@@ -282,3 +282,31 @@ feature("the history, a commit, a compare of two refs and the refs are the repos
         unknown.kind == "NotFound"
     }
 })
+
+feature("a raw video is served inline with its type, and an unknown binary file is still an octet stream", {
+    when() {
+        const repositoryId = lib.createRepository(lib.OPERATOR, {
+            siteId: SITE,
+            groupId: ids.group,
+            slug: "media",
+            visibility: "public"
+        }).repositoryId
+        // binary: each has a NUL byte
+        const commitId = lib.commit(repositoryId, "Add media", {
+            "clip.mp4": "\u0000\u0000\u0000\u0018ftypmp42\u0000\u0000\u0000\u0000",
+            "clip.webm": "\u001aE\u0000\u0000webm",
+            "data.bin": "\u0000\u0001\u0002\u0003"
+        })
+        const raw = path => lib.op(null, SITE, "downloadBlob", {repositoryId, refPath: commitId + "/" + path}).file
+        return {mp4: raw("clip.mp4"), webm: raw("clip.webm"), bin: raw("data.bin")}
+    },
+    then({mp4, webm, bin}) {
+        mp4.filename == "clip.mp4"
+        mp4.mimeType == "video/mp4"
+        mp4.inline == true
+        webm.mimeType == "video/webm"
+        webm.inline == true
+        bin.mimeType == "application/octet-stream"
+        bin.inline == false
+    }
+})

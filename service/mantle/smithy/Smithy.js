@@ -380,8 +380,19 @@ const LANGUAGES = {
 const extension = path => (/\.([A-Za-z0-9]+)$/.exec(path) || [])[1]?.toLowerCase() || ""
 const isMarkdown = path => ["md", "markdown"].includes(extension(path))
 const markdown = source => StringUtilities.cleanHtml(ec.resource.markdownHtml(source))
-/* A raw file's type: an image a page may show as one, else plain text or bytes, never something a browser runs. */
-const RAW_IMAGES = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp"}
+/* A raw file's type: an image or a video a page may show as one, else plain text or bytes, never something a browser
+   runs. */
+const RAW_MEDIA = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    gif: "image/gif",
+    webp: "image/webp",
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    webm: "video/webm",
+    mov: "video/quicktime"
+}
 /* The entry of a path in its directory at a commit (its size, blob id and whether LFS keeps it), or null. */
 function treeEntry(repositoryId, commitId, path) {
     const cut = path.lastIndexOf("/")
@@ -654,19 +665,20 @@ methods.getBlob = p => {
         )
     }
 }
-/* Raw: the file's bytes, or its text, with a type no browser runs. An LFS file is fetched by git-lfs, not here. */
+/* Raw: the file's bytes, or its text, with a type no browser runs: text, a raster image or a video inline, else an
+   octet stream. An LFS file is fetched by git-lfs, not here. */
 methods.downloadBlob = p => {
     const {ref, entry} = fileAt(p)
     if (entry.lfs) notAvailable("A file kept in Git LFS")
     const blob = git("get#GitBlob", {repositoryId: p.repositoryId, revision: ref.commitId, path: ref.path})
     if (blob.text == null && blob.bytes == null) missing()
-    const image = RAW_IMAGES[extension(ref.path)]
+    const media = RAW_MEDIA[extension(ref.path)]
     return {
         file: {
             filename: ref.path.slice(ref.path.lastIndexOf("/") + 1),
-            mimeType: blob.binary ? image || "application/octet-stream" : "text/plain; charset=utf-8",
+            mimeType: blob.binary ? media || "application/octet-stream" : "text/plain; charset=utf-8",
             size: Number(blob.size || 0),
-            inline: !blob.binary || !!image
+            inline: !blob.binary || !!media
         },
         text: blob.text ?? null,
         bytes: blob.bytes ?? null
