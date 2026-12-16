@@ -1,16 +1,17 @@
 // Lists of finance records of every kind, paged in the database, and the display values of document rows. The other
 // record services (get#Access, get#Record, create#DraftDocument) are inline XML Actions in AccountingServices.xml.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/AccountingPolicy.js")
+const {personName} = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {call, display} = lib
-// Names of the parties a user may see, by party id, read in one query.
+// Names of the parties a user may see, by party id, read in one query. The name is EntityLib.personName; a party another
+// user keeps private is left out here even for a system administrator.
 function partyNames(ids) {
     const names = {}
     const wanted = [...new Set(ids.filter(Boolean))]
     if (!wanted.length) return names
     for (const party of Array.from(lib.find("mantle.party.PartyDetail").condition("partyId", "in", wanted).list())) {
         if (party.privateOwnerUserId && party.privateOwnerUserId !== ec.user.userId) continue
-        names[party.partyId] =
-            party.organizationName || [party.firstName, party.lastName].filter(Boolean).join(" ") || party.partyId
+        names[party.partyId] = party.organizationName || personName(party.firstName, party.middleName, party.lastName) || party.partyId
     }
     return names
 }

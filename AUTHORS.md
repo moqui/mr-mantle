@@ -91,6 +91,7 @@ Signed by git commit adding my legal name and git username:
 - Written in 2021 by Do Nhu Vy - donhuvy
 - Written in 2020-2021 by Amir Anjomshoaa - amiranjom
 - Written in 2022 by Guru Dharam Singh Khalsa - pandor4u
+- Written in 2026 by Hu Xinsheng - newmann
 
 ## Grant of Patent License
 
@@ -135,6 +136,7 @@ Signed by git commit adding my legal name and git username:
 - Written in 2021 by Do Nhu Vy - donhuvy
 - Written in 2020-2021 by Amir Anjomshoaa - amiranjom
 - Written in 2022 by Guru Dharam Singh Khalsa - pandor4u
+- Written in 2026 by Hu Xinsheng - newmann
 
 ## Git History Authors
 
