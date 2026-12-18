@@ -291,26 +291,76 @@ kit => {
         const shown = cond("hiddenDate", "equals", null)
         return all([ofRepository, a.userId ? any([shown, cond("authorUserId", "equals", a.userId)]) : shown])
     }
-    function reviewedOf(p, a) {
-        if (!p.groupId) return [reviewed(p)]
-        const g = core.group(p.groupId, p.siteId)
-        return Array.from(
-            find(M + "SmithyRepository", {siteId: p.siteId})
-                .condition("repositoryPath", "like", g.group.groupPath + "/%")
-                .orderBy("repositoryPath")
-                .limit(200)
-                .list()
-        )
-            .filter(repo => text(repo.repositoryPath).startsWith(g.group.groupPath + "/") && repo.mergeRequestsEnabled !== "N")
-            .map(repo => ({...core.repositoryRights(repo, a), git: one(GIT_REPOSITORY, {repositoryId: repo.repositoryId})}))
-            .filter(rights => rights.canView && !!rights.git)
+    /* Read only candidate keys in bounded batches. A group can contain many repositories without
+       requests. Check the current actor before counting or advancing the visible page offset. */
+    function groupReviews(p, actor, base, wanted, pg) {
+        const prefix = core.group(p.groupId, p.siteId).group.groupPath + "/"
+        const counts = {open: 0, merged: 0, closed: 0}
+        const byRepository = new Map(), found = []
+        let visible = 0
+        const batch = 200
+        for (let offset = 0; ; offset += batch) {
+            const candidates = Array.from(base().condition("repositoryPath", "like", prefix + "%")
+                .selectField("mergeRequestId,repositoryId,repositoryPath,statusId,authorUserId,hiddenDate,createdDate,mergeRequestNum,headCommitId" +
+                    (p.state === "requested" ? ",reviewStatusId,reviewedCommitId" : ""))
+                .orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(offset).limit(batch).list())
+            const rights = new Map(), checks = new Map()
+            for (const mr of candidates) {
+                // A literal underscore in a group name is a wildcard in LIKE.
+                if (!mr.repositoryPath.startsWith(prefix)) continue
+                const id = mr.repositoryId
+                if (!rights.has(id)) {
+                    const repo = one(M + "SmithyRepository", {repositoryId: id})
+                    let r = null
+                    if (repo && repo.siteId === p.siteId && repo.repositoryPath.startsWith(prefix) && repo.mergeRequestsEnabled !== "N") {
+                        const access = core.repositoryRights(repo, actor)
+                        if (access.canView) {
+                            const git = one(GIT_REPOSITORY, {repositoryId: id})
+                            if (git) r = {...access, git}
+                        }
+                    }
+                    rights.set(id, r)
+                }
+                const r = rights.get(id)
+                if (!r || (mr.hiddenDate && r.rank < RANK.SmrOwner && !r.access.staff &&
+                        !(actor.userId && actor.userId === mr.authorUserId))) continue
+                if (OPEN.includes(mr.statusId)) counts.open++
+                else if (mr.statusId === "GmrMerged") counts.merged++
+                else if (mr.statusId === "GmrClosed") counts.closed++
+                if (wanted && !wanted.includes(mr.statusId)) continue
+                if (p.state === "requested" && mr.reviewStatusId !== "GmrrRequested" &&
+                    !(mr.reviewStatusId === "GmrrApproved" && mr.reviewedCommitId && mr.reviewedCommitId !== mr.headCommitId)) continue
+                if (p.state === "pending") {
+                    if (!checks.has(id)) {
+                        const heads = candidates.filter(row => row.repositoryId === id && row.statusId === "GmrOpen" && row.headCommitId)
+                            .map(row => row.headCommitId)
+                        checks.set(id, heads.length ? soft("get#GitCommitStatuses", {
+                            repositoryId: id, commitIdList: [...new Set(heads)], includeHidden: true
+                        }).stateByCommit || {} : {})
+                    }
+                    if (checks.get(id)[mr.headCommitId] !== "pending") continue
+                }
+                if (visible++ < pg.offset || found.length > pg.limit) continue
+                const full = one(GMR, {mergeRequestId: mr.mergeRequestId})
+                if (full && full.repositoryId === id) {
+                    byRepository.set(id, r)
+                    found.push(full)
+                }
+            }
+            if (candidates.length < batch) break
+        }
+        return {found, counts, byRepository}
     }
     methods.findMergeRequests = p => {
         const a = core.actor()
-        const repositories = reviewedOf(p, a)
+        const repository = p.groupId ? null : reviewed(p)
         const state = p.state || "open"
         const statuses = {open: OPEN, draft: ["GmrDraft"], merged: ["GmrMerged"], closed: ["GmrClosed"], all: null}
-        if (!(state in statuses)) invalid("state must be open, draft, merged, closed or all")
+        if (p.groupId) {
+            statuses.pending = ["GmrOpen"]
+            if (p.reviewerHandle) statuses.requested = ["GmrOpen"]
+        }
+        if (!Object.hasOwn(statuses, state)) invalid("Choose a valid review state and select a reviewer for requested reviews.")
         const pg = page(
             p,
             "smithyMergeRequests:" +
@@ -325,44 +375,39 @@ kit => {
                     p.query
                 ])
         )
-        const empty = {mergeRequestList: [], counts: {open: 0, merged: 0, closed: 0}, nextCursor: null}
-        if (!repositories.length) return empty
         const filters = []
         const userOf = handle => core.actorOfParty(partyOfHandle(p.siteId, handle)).userId || "_NONE_"
         if (p.authorHandle) filters.push(cond("authorUserId", "equals", userOf(p.authorHandle)))
-        if (p.reviewerHandle) {
-            const ids = rows("moqui.resource.GitMergeRequestReviewer", {userId: userOf(p.reviewerHandle)}, 5000).map(
-                row => row.mergeRequestId
-            )
-            filters.push(cond("mergeRequestId", "in", ids.length ? ids : ["_NONE_"]))
-        }
+        if (p.reviewerHandle) filters.push(cond("reviewerUserId", "equals", userOf(p.reviewerHandle)))
         if (p.targetRef) filters.push(cond("targetRef", "equals", text(p.targetRef).replace(/^refs\/heads\//, "")))
         if (p.query)
             filters.push(cf().makeCondition("title", "like", "%" + text(p.query).replace(/[%_\\]/g, "_") + "%", false, true))
-        const byRepository = new Map(repositories.map(r => [r.repo.repositoryId, r]))
+        const source = p.reviewerHandle ? M + "SmithyAssignedReview" : p.groupId ? M + "SmithyGroupReview" : GMR
         const base = () => {
-            let query = find(GMR).condition(any(repositories.map(r => listCondition(r, a))))
+            let query = find(source)
+            if (source !== GMR) query = query.condition("siteId", p.siteId)
+            if (repository) query = query.condition(listCondition(repository, a))
             for (const filter of filters) query = query.condition(filter)
             return query
         }
-        const counts = {
-            open: base().condition("statusId", "in", OPEN).count(),
-            merged: base().condition("statusId", "equals", "GmrMerged").count(),
-            closed: base().condition("statusId", "equals", "GmrClosed").count()
+        let found, counts, byRepository
+        if (p.groupId) {
+            ;({found, counts, byRepository} = groupReviews(p, a, base, statuses[state], pg))
+        } else {
+            byRepository = new Map([[repository.repo.repositoryId, repository]])
+            counts = {
+                open: base().condition("statusId", "in", OPEN).count(),
+                merged: base().condition("statusId", "equals", "GmrMerged").count(),
+                closed: base().condition("statusId", "equals", "GmrClosed").count()
+            }
+            let query = base()
+            if (statuses[state]) query = query.condition("statusId", "in", statuses[state])
+            found = Array.from(query.orderBy("-createdDate,-mergeRequestNum,-mergeRequestId").offset(pg.offset).limit(pg.limit + 1).list())
         }
-        let query = base()
-        if (statuses[state]) query = query.condition("statusId", "in", statuses[state])
-        const found = Array.from(
-            query
-                .orderBy("-createdDate,-mergeRequestNum")
-                .offset(pg.offset)
-                .limit(pg.limit + 1)
-                .list()
-        )
         const shown = found.slice(0, pg.limit)
         // the combined check state of each head, one call a repository
         const states = new Map()
-        for (const r of repositories) {
+        for (const r of byRepository.values()) {
             const heads = shown
                 .filter(mr => mr.repositoryId === r.repo.repositoryId && mr.headCommitId)
                 .map(mr => mr.headCommitId)

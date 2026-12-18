@@ -162,7 +162,6 @@ along with this software (see the LICENSE.md file). If not, see
             Only then does the agreement check take a commit that no push or write of an account brought (it came by the
             import) as its author's own, by the author's confirmed address or linked GitHub login</description></field>
         <field name="pinnedSequence" type="number-integer"><description>Pinned on its group's Overview when set</description></field>
-        <field name="artifactKindEnumId" type="id"><description>SmithyArtifactKind. Empty for code. Independent of Git storage.</description></field>
         <field name="componentName" type="text-medium"><description>From component.xml</description></field>
         <field name="componentVersion" type="text-short"/>
         <field name="componentDependsOn" type="text-long"><description>Names, comma separated</description></field>
@@ -180,8 +179,6 @@ along with this software (see the LICENSE.md file). If not, see
             <key-map field-name="ownerPartyId" related="partyId"/></relationship>
         <relationship type="one-nofk" related="mantle.work.effort.WorkEffort"/>
         <relationship type="one-nofk" related="mantle.forum.ForumCategory"/>
-        <relationship type="one-nofk" title="SmithyArtifactKind" related="moqui.basic.Enumeration">
-            <key-map field-name="artifactKindEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="SmithyVisibility" related="moqui.basic.Enumeration">
             <key-map field-name="visibilityEnumId" related="enumId"/></relationship>
         <relationship type="one-nofk" title="SmithyAgreement" related="moqui.basic.Enumeration">
@@ -190,7 +187,6 @@ along with this software (see the LICENSE.md file). If not, see
         <index name="SMITHY_REPO_GROUP"><index-field name="siteId"/><index-field name="smithyGroupId"/><index-field name="slug"/></index>
         <index name="SMITHY_REPO_OWNER"><index-field name="siteId"/><index-field name="ownerPartyId"/><index-field name="slug"/></index>
         <index name="SMITHY_REPO_PROJECT"><index-field name="workEffortId"/></index>
-        <index name="SMITHY_REPO_ARTIFACT"><index-field name="siteId"/><index-field name="artifactKindEnumId"/><index-field name="repositoryPath"/></index>
         <index name="SMITHY_REPO_COMPONENT"><index-field name="siteId"/><index-field name="componentName"/></index>
         <index name="SMITHY_REPO_CATEGORY"><index-field name="contactListId"/></index>
     </entity>

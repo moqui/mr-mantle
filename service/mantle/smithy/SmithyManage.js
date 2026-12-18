@@ -745,12 +745,7 @@ kit => {
             if (flag(p.withReadme)) {
                 // the first commit, by the account
                 const title = text(p.name).trim() || made.repositoryPath.slice(made.repositoryPath.lastIndexOf("/") + 1)
-                const card = p.artifactKind === "model"
-                    ? "\n## Intended uses\n\n## Limitations\n\n## Model files and license\n"
-                    : p.artifactKind === "dataset"
-                      ? "\n## Sources and license\n\n## Columns and splits\n\n## Known limitations\n"
-                      : ""
-                const readme = "# " + title + "\n" + (text(p.description) ? "\n" + text(p.description) + "\n" : "") + card
+                const readme = "# " + title + "\n" + (text(p.description) ? "\n" + text(p.description) + "\n" : "")
                 const committed = hosted("commit#GitFiles", {
                     repositoryId: made.repositoryId,
                     message: "Start with a README",
@@ -771,7 +766,6 @@ kit => {
         if (r.git.archivedDate) archived()
         const fields = {}
         const hostedFields = {}
-        if (given(p.artifactKind)) fields.artifactKindEnumId = kit.artifactKindId(p.artifactKind)
         if (given(p.name)) {
             fields.name = text(p.name).trim()
             if (!fields.name || fields.name.length > 255) invalid("name is 1 to 255 characters")

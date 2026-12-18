@@ -150,14 +150,6 @@ function groupView(r, a) {
         revision: Number(g.revision || 1)
     }
 }
-// Storage kind, component detection and the owner's directory classification are independent.
-function artifactKindId(kind) {
-    if (kind === "model") return "SmakModel"
-    if (kind === "dataset") return "SmakDataset"
-    if (kind === "code") return null
-    invalid("artifactKind must be code, model or dataset")
-}
-
 function repositoryView(r) {
     const repo = r.repo
     const hosted = r.git || one(GIT_REPOSITORY, {repositoryId: repo.repositoryId})
@@ -167,7 +159,6 @@ function repositoryView(r) {
         slug: repo.slug,
         name: repo.name,
         description: hosted?.description || "",
-        artifactKind: repo.artifactKindEnumId === "SmakModel" ? "model" : repo.artifactKindEnumId === "SmakDataset" ? "dataset" : "code",
         visibility: VISIBILITY_CODES[repo.visibilityEnumId] || "private",
         effectiveVisibility: VISIBILITY_CODES[VISIBILITY_IDS[r.visibility]],
         groupId: repo.smithyGroupId || null,
@@ -521,7 +512,6 @@ methods.findRepositories = p => {
     const a = core.actor()
     const scope = scopeOf(p.siteId, a)
     // sorted by path: a stored date of the last push to sort by comes with DG2, and pushed is by path until then
-    const kindId = p.artifactKind == null ? undefined : artifactKindId(p.artifactKind)
     if (p.sort && !["name", "pushed"].includes(p.sort)) invalid("sort must be name or pushed")
     const pg = page(
         p,
@@ -535,7 +525,7 @@ methods.findRepositories = p => {
             flag(p.pinned),
             flag(p.mine),
             p.sort
-        ].join(":") + (p.artifactKind ? ":" + p.artifactKind : "")
+        ].join(":")
     )
     const parent = p.groupId ? core.group(p.groupId, p.siteId) : null
     // stored paths are lower case; the prefix is checked again in the scan, since '_' is a wildcard of like
@@ -552,7 +542,6 @@ methods.findRepositories = p => {
     if (mine && !scope.all && !scope.partyId) return {repositoryList: [], nextCursor: null}
     const build = () => {
         let query = find(M + "SmithyRepository", {siteId: p.siteId})
-        if (kindId !== undefined) query = query.condition("artifactKindEnumId", "equals", kindId)
         if (under) query = query.condition("repositoryPath", "like", under + "%")
         else if (parent) query = query.condition("smithyGroupId", p.groupId)
         if (ownerPartyId) query = query.condition("ownerPartyId", ownerPartyId)
@@ -615,7 +604,7 @@ methods.getRepository = p => {
 
 // ===== code =====
 methods.getTree = p => {
-    const access = core.repository(p.repositoryId, p.siteId)
+    core.repository(p.repositoryId, p.siteId)
     const ref = core.splitRefPath(p.repositoryId, p.refPath)
     const offset = p.offset == null || p.offset === "" ? 0 : Number(p.offset)
     if (!Number.isInteger(offset) || offset < 0) invalid("offset must be a whole number")
@@ -637,13 +626,7 @@ methods.getTree = p => {
     let readme = null
     if (readmeEntry && Number(readmeEntry.size || 0) <= RENDER_LIMIT) {
         const blob = git("get#GitBlob", {repositoryId: p.repositoryId, revision: ref.commitId, path: readmeEntry.path})
-        if (blob.text != null) {
-            readme = {path: readmeEntry.path, html: markdown(blob.text)}
-            if (!ref.path && access.repo.artifactKindEnumId) {
-                const parsed = ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithyCard.js").card(blob.text)
-                if (parsed.metadata.length) readme.card = {html: markdown(parsed.body), metadata: parsed.metadata}
-            }
-        }
+        if (blob.text != null) readme = {path: readmeEntry.path, html: markdown(blob.text)}
     }
     return {
         ...none,
@@ -1094,7 +1077,6 @@ function createGroup(p) {
    there), the Smithy row and the path. r: siteId, partyId, access, parent (a group's rights; none: the namespace of
    partyId), slug, name, description, visibility, repositoryKind, branch, bindRepositoryId. */
 function makeRepository(r) {
-    const artifactKindEnumId = artifactKindId(r.artifactKind ?? "code")
     const {siteId, partyId, parent} = r
     if (parent && parent.group.statusId !== "SmgActive") invalid("policyRefused[groupId]: The group is not active")
     const namespace = parent ? parent.group.groupPath : handleOf(siteId, partyId)
@@ -1166,7 +1148,6 @@ function makeRepository(r) {
         slug,
         name,
         visibilityEnumId,
-        artifactKindEnumId,
         issuesEnabled: "N",
         mergeRequestsEnabled: "Y",
         pipelinesEnabled: "N",
@@ -1226,7 +1207,6 @@ const kit = {
     lockNames,
     makeGroup,
     makeRepository,
-    artifactKindId,
     pathFree,
     MERGE_METHODS,
     GIT_REPOSITORY,

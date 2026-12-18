@@ -5,7 +5,7 @@
         operation takes PASS's input map (its fields are SmithySchema.js's, siteId among them) and answers result. A merge
         request the caller may not read is Not Found, exactly as one that is not there. -->
     <service verb="find" noun="MergeRequests" authenticate="anonymous-all" allow-remote="false">
-        <description>The merge requests of a repository (repositoryId) or of a group's repositories (groupId) that the caller may read, newest first, paged, with the counts of the open (drafts among them), merged and closed ones under the same filters: state (open, draft, merged, closed, all), authorHandle, reviewerHandle, targetRef, query (in the title). One whose first post is held is listed for its author and its moderators only.</description>
+        <description>The merge requests of a repository (repositoryId) or of a group's repositories (groupId) that the caller may read, newest first, paged, with the counts of the open (drafts among them), merged and closed ones under the same filters: state (open, draft, merged, closed, all, or for groups pending and requested with a reviewer), authorHandle, reviewerHandle, targetRef, query (in the title). One whose first post is held is listed for its author and its moderators only.</description>
         <in-parameters><parameter name="input" type="Map"/></in-parameters>
         <out-parameters><parameter name="result" type="Map"/></out-parameters>
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("findMergeRequests", input)</script></actions>

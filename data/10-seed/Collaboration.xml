@@ -34,9 +34,6 @@
         enumCode is the word an operation takes and returns, and a group's statuses. No site, group or repository is made by
         setup. -->
     <!-- from widest to narrowest; the effective visibility of a repository is the narrowest of its own and its groups' -->
-    <moqui.basic.EnumerationType description="Smithy artifact kind" enumTypeId="SmithyArtifactKind"/>
-    <moqui.basic.Enumeration enumId="SmakModel" enumTypeId="SmithyArtifactKind" enumCode="model" description="Model"/>
-    <moqui.basic.Enumeration enumId="SmakDataset" enumTypeId="SmithyArtifactKind" enumCode="dataset" description="Dataset"/>
     <moqui.basic.EnumerationType description="Smithy Visibility" enumTypeId="SmithyVisibility"/>
     <moqui.basic.Enumeration enumId="SmvPublic" enumTypeId="SmithyVisibility" enumCode="public" sequenceNum="1" description="Public"/>
     <moqui.basic.Enumeration enumId="SmvMembers" enumTypeId="SmithyVisibility" enumCode="members" sequenceNum="2" description="Members"/>

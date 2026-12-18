@@ -23,7 +23,7 @@
     },
     findRepositories: {
         service: "mantle.smithy.SmithyServices.find#Repositories",
-        fields: ["siteId", "groupId", "includeSubgroups", "ownerHandle", "query", "artifactKind", "pinned", "mine", "sort", "limit", "cursor"]
+        fields: ["siteId", "groupId", "includeSubgroups", "ownerHandle", "query", "pinned", "mine", "sort", "limit", "cursor"]
     },
     getRepository: {
         service: "mantle.smithy.SmithyServices.get#Repository",
@@ -141,7 +141,7 @@
     },
     createRepository: {
         service: "mantle.smithy.SmithyServices.create#Repository",
-        fields: ["siteId", "groupId", "slug", "name", "description", "visibility", "artifactKind", "withReadme", "operationId"]
+        fields: ["siteId", "groupId", "slug", "name", "description", "visibility", "withReadme", "operationId"]
     },
     updateRepository: {
         service: "mantle.smithy.SmithyServices.update#Repository",
@@ -150,7 +150,6 @@
             "repositoryId",
             "name",
             "description",
-            "artifactKind",
             "defaultBranch",
             "defaultMergeMethod",
             "issuesEnabled",
