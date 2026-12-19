@@ -173,6 +173,59 @@
         <actions><script>result = ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").execute("storePipelineSettings", input)</script></actions>
     </service>
 
+    <!-- ========== a GitHub Actions workflow on a commit (SmithyWorkflow.js) ========== -->
+    <service verb="translate" noun="Workflow" authenticate="anonymous-all" allow-remote="false">
+        <description>A GitHub Actions workflow file (workflowText) as the engine's ci.xml, for the subset SmithyWorkflow.js
+            names; an error that names its line for anything outside it. defaultImage is the image of a job with no
+            container; env is added to the pipeline's env.</description>
+        <in-parameters><parameter name="workflowText" required="true" allow-html="any"/><parameter name="defaultImage"/>
+            <parameter name="env" type="Map"/></in-parameters>
+        <out-parameters><parameter name="ciXml" allow-html="any"/><parameter name="pipelineName"/><parameter name="manual" type="Boolean"/></out-parameters>
+        <actions><script><![CDATA[
+            try {
+                const out = ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithyWorkflow.js").translate(workflowText, {defaultImage, env: env || {}})
+                ciXml = out.xml; pipelineName = out.pipelineName; manual = out.manual
+            } catch (e) { ec.message.addError("Workflow " + String(e.message || e)) }
+        ]]></script></actions>
+    </service>
+    <service verb="run" noun="Workflow" authenticate="true" allow-remote="false">
+        <description>Run a GitHub Actions workflow on a commit, by hand, with no change to the commit's own branches: make
+            the branch runBranch at commitId, commit the workflow as ci.xml there (with fileMap and removePaths, when given),
+            and run its pipeline with the manual event (workflow_dispatch) on runBranch. The workflow is workflowText, or the
+            file workflowPath at commitId; a ci.xml of the commit is replaced, so the run is the given workflow's alone. The
+            caller needs create and update on the repository (the framework's services check them). runCommitId is the
+            commit the run is for: commitId plus that one commit.</description>
+        <in-parameters>
+            <parameter name="repositoryId" required="true"/><parameter name="commitId" required="true"/>
+            <parameter name="runBranch" required="true"/>
+            <parameter name="workflowText" allow-html="any"/><parameter name="workflowPath"/>
+            <parameter name="fileMap" type="Map" allow-html="any"/><parameter name="removePaths" type="List"/>
+            <parameter name="env" type="Map"/><parameter name="defaultImage"/>
+        </in-parameters>
+        <out-parameters><parameter name="pipelineRunId"/><parameter name="runNum" type="Integer"/><parameter name="statusId"/>
+            <parameter name="runCommitId"/><parameter name="pipelineName"/></out-parameters>
+        <actions><script><![CDATA[
+            const call = (name, params) => {
+                const out = ec.service.sync().name(name).parameters(params).call()
+                if (ec.message.hasError()) throw new Error(name + ": " + ec.message.errorsString)
+                return out || {}
+            }
+            let text = workflowText
+            if (!text && workflowPath) text = call("org.moqui.git.GitServices.get#GitBlob", {repositoryId, revision: commitId, path: workflowPath}).text
+            if (!text) { ec.message.addError("Give workflowText, or workflowPath of a file at the commit"); return }
+            const wf = call("mantle.smithy.SmithyPipelineServices.translate#Workflow", {workflowText: text, defaultImage, env: env || {}})
+            if (!wf.manual) { ec.message.addError("The workflow has no workflow_dispatch event, so it does not run by hand"); return }
+            call("org.moqui.git.GitServices.create#GitRef", {repositoryId, refName: runBranch, revision: commitId})
+            const committed = call("org.moqui.git.GitServices.commit#GitFiles", {repositoryId, branch: runBranch,
+                message: "Run " + wf.pipelineName + " on " + commitId, fileMap: {...(fileMap || {}), "ci.xml": wf.ciXml},
+                removePaths: removePaths || []})
+            runCommitId = committed.commitId
+            if (!runCommitId) { ec.message.addError("The workflow commit was not made on " + runBranch); return }
+            const run = call("org.moqui.git.GitCiServices.run#Pipeline", {repositoryId, pipelineName: wf.pipelineName, refName: runBranch})
+            pipelineRunId = run.pipelineRunId; runNum = run.runNum; statusId = run.statusId; pipelineName = wf.pipelineName
+        ]]></script></actions>
+    </service>
+
     <!-- ========== the engine's hooks ========== -->
     <service verb="check" noun="Run" authenticate="anonymous-all" allow-remote="false">
         <implements service="org.moqui.git.GitCiServices.check#PipelineRun"/>
