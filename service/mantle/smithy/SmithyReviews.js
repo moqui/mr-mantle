@@ -46,6 +46,7 @@ kit => {
     const codeOf = problem => (/^([A-Za-z]+): /.exec(text(problem)) || [])[1] || ""
     const headRef = number => "refs/merge-requests/" + Number(number) + "/head"
     const agreement = () => kit.agreement
+    const surface = () => kit.surface
     function fresh(current, expected) {
         if (expected == null || expected === "" || Number(expected) !== Number(current))
             fail("Conflict", "staleRevision: This changed since you read it; reload and try again")
@@ -62,8 +63,10 @@ kit => {
                 name === GIT + "commit#GitFiles" ||
                 name === GIT + "delete#GitRepository" ||
                 (name === GIT + "get#GitCommitStatuses" && parameters.includeHidden === true) ||
-                // Only the agreement evaluator supplies this reserved status, computed for the stored head.
-                (name === GIT + "create#GitCommitStatus" && parameters.context === "agreement/authors" && parameters.includeHidden === true) ||
+                // Only the agreement and surface evaluators supply these reserved statuses, computed for the stored head.
+                (name === GIT + "create#GitCommitStatus" &&
+                    (parameters.context === "agreement/authors" || String(parameters.context || "").startsWith("surface/")) &&
+                    parameters.includeHidden === true) ||
                 (name === REVIEW + "create#MergeRequest" && parameters.hidden === true) ||
                 name === REVIEW + "set#MergeRequestHidden" ||
                 name === REVIEW + "get#MergeRequest" ||
@@ -818,7 +821,10 @@ kit => {
         const hidden = state?.statusId !== "FpsApproved"
         if (hidden === !!mr.hiddenDate) return
         setHidden(mr.mergeRequestId, hidden)
-        if (!hidden) agreement().compute(mr.mergeRequestId)
+        if (!hidden) {
+            agreement().compute(mr.mergeRequestId)
+            if (surface()) surface().check(mr.mergeRequestId)
+        }
     }
     /* Opens a merge request in the host after the caller's checks, with the text handed to ensure(), which the host's
        opened event runs: {mergeRequestId, mergeRequestNum, row}. o: r (the target's rights), sourceRepositoryId,

@@ -1338,7 +1338,7 @@ General Order Placement and eCommerce Usage
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <actions><service-call name="mantle.order.OrderServices.update#OrderStatus" out-map="context" in-map="Object.assign({}, context, {statusId:'OrderProposed'})"/></actions>
     </service>
-    <service verb="place" noun="Order" transaction="cache">
+    <service verb="place" noun="Order" transaction="cache" operation="order.place" operation-ref="orderId">
         <!-- this used to use transaction="cache" but with record locks (for asset reservation) it is unreliable, gets old data from the TX cache -->
         <implements service="mantle.order.OrderServices.change#OrderStatusInterface"/>
         <in-parameters>
@@ -1439,7 +1439,7 @@ General Order Placement and eCommerce Usage
             </if>
         </actions>
     </service>
-    <service verb="approve" noun="Order" transaction="cache">
+    <service verb="approve" noun="Order" transaction="cache" operation="order.approve" operation-ref="orderId">
         <description>For manual order approval, by direction (X4; impl-purchasing P3, F33): a sales part requires
             SALES_ORDER_APPROVE in a sales scope that covers its seller or ORDER_APPROVE, an internal part (both organizations
             internal, or neither) ORDER_APPROVE or either side's (PurchaseOrders.js mayApprovePart, parts sorted as their edit is); a purchase part (an internal organization buying from a party that is not one) whose buying

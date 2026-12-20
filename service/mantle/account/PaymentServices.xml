@@ -615,7 +615,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
-    <service verb="create" noun="InvoicePayment">
+    <service verb="create" noun="InvoicePayment" operation="payment.invoice.create" operation-ref="invoiceId">
         <!-- note: no transaction=cache here, used along with FinancialAccount deposit/withdraw which does a sum view query that doesn't work with it -->
         <description>
             Create a Payment for an Invoice and apply it to the Invoice. The from/to Parties from the Invoice are reversed on the Payment.
@@ -1073,7 +1073,7 @@ along with this software (see the LICENSE.md file). If not, see
             <script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceSettlement.js').paid(invoiceId, unpaidTotal, paidDate)</script>
         </actions>
     </service>
-    <service verb="apply" noun="PaymentForInvoice">
+    <service verb="apply" noun="PaymentForInvoice" operation="payment.invoice.apply" operation-ref="paymentId">
         <description>Apply a delivered payment to the invoice it is for (forInvoiceId). A payment for a bill on hold stays
             unapplied, with a warning naming the bill (PAYMENT_HELD). One for an invoice not issued yet (a return's credit memo
             is paid out before it is finalized) is left for the invoice's issue, which applies it
