@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CC0 1.0 Universal plus Grant of Patent License. See LICENSE.md. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <!-- Surface lock review for merge requests:
+        grades test/surface/** changes between target and head, writes the reserved surface/review
+        commit status, and keeps one graded comment on the merge request conversation. -->
+    <service verb="check" noun="MergeRequest" authenticate="anonymous-all" allow-remote="false">
+        <description>Grade test/surface/** changes on an open merge request head against its merge base:
+            unchanged gives success; minor changes require reasons under ## Surface changes in the merge request
+            description (failure when any minor fact lacks a reason, success when all have reasons); significant
+            changes give pending ("needs approval") until a member of the target branch rule's pathApproverGroupId
+            approves the current head (success). Writes the reserved commit status surface/review and posts or updates
+            one graded comment on the merge request.</description>
+        <in-parameters>
+            <parameter name="mergeRequestId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="grade"/>
+            <parameter name="state"/>
+            <parameter name="statusContext"/>
+            <parameter name="description"/>
+            <parameter name="changedFiles" type="List"/>
+            <parameter name="gradedList" type="List"/>
+            <parameter name="missingReasons" type="List"/>
+            <parameter name="approved" type="Boolean"/>
+            <parameter name="commentPostId"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script("component://mr-mantle/service/mantle/smithy/Smithy.js").checkSurface(mergeRequestId))</script>
+        </actions>
+    </service>
+</services>

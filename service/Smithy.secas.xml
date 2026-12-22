@@ -29,6 +29,11 @@
         <actions><service-call name="mantle.smithy.SmithyReviewServices.handle#MergeRequestEvent" in-map="{mergeRequestId:mergeRequestId, action:action}"
                 ignore-error="true" disable-authz="true"/></actions>
     </seca>
+    <seca id="SmithySurfaceMergeRequest" service="org.moqui.git.GitReviewServices.queue#MergeRequestEvent" when="post-service">
+        <condition><expression>['opened', 'synchronize', 'updated', 'reopened', 'ready', 'reviewed'].includes(action) &amp;&amp; mergeRequestId</expression></condition>
+        <actions><service-call name="mantle.smithy.SmithySurfaceServices.check#MergeRequest" in-map="{mergeRequestId:mergeRequestId}"
+                ignore-error="true" disable-authz="true"/></actions>
+    </seca>
     <seca id="SmithyMergeRequestMerged" service="org.moqui.git.GitReviewServices.merge#MergeRequest" when="post-service">
         <actions><service-call name="mantle.smithy.SmithyReviewServices.handle#MergeRequestEvent" in-map="{mergeRequestId:mergeRequestId, action:'merged'}"
                 ignore-error="true" disable-authz="true"/></actions>

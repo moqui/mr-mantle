@@ -663,7 +663,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceOrganizations.js').update(context)</script></actions>
     </service>
-    <service verb="create" noun="Invoice">
+    <service verb="create" noun="Invoice" operation="invoice.create" operation-ref="operationKey">
         <description>Create an invoice manually (also used for an order part, shipment, project/work, etc). Initial
             status is InvoiceInProcess for an outgoing invoice or customer credit and InvoiceIncoming for a supplier bill.
             An explicit organization and direction identify the book for a return or an override.</description>
@@ -4301,7 +4301,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="incomplete" from="found.incomplete"/>
         </actions>
     </service>
-    <service verb="send" noun="Invoice" allow-remote="false">
+    <service verb="send" noun="Invoice" allow-remote="false" operation="invoice.send" operation-ref="invoiceId">
         <description>Send a customer invoice by email, as send#InvoiceStoreEmail does for a store's: a draft is finalized
             first (change#InvoiceState); its print (get#InvoiceOutput) is frozen as an immutable PDF RecordContent, with
             copies of the supporting files the sender reviewed (by their versions); each recipient (toAddresses, else the
@@ -4898,7 +4898,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="notificationMessageId" from="notified.notificationMessageId"/>
         </actions>
     </service>
-    <service verb="approve" noun="Payable" transaction="cache" allow-remote="false">
+    <service verb="approve" noun="Payable" transaction="cache" allow-remote="false" operation="invoice.payable.approve" operation-ref="invoiceId">
         <description>Approve a bill: its posting day when given (accountingDate, a draft's book day in an open period),
             then change#InvoiceState's approval, which posts it and stamps the approver (self-approved when the approver
             drafted it), its budget commitments converted to actual (change#InvoiceState calls
