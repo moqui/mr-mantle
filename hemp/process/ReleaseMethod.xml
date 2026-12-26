@@ -28,8 +28,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="code" file="service/mantle/work/Routings.js"/>
     <trigger>The draft of a method is ready.</trigger>
     <step id="t4gbn"><text>Check for at least one component, units that convert, operations that are in the released
-        routing, shares of by-products that do not exceed the whole, and no product that contains itself on any date
-        known.</text></step>
+        routing, shares of by-products that do not exceed the whole, no product that contains itself on any date
+        known, and no operation that waits for itself, which is refused already where it is entered.</text></step>
     <step id="tx3t6"><text>Tell those who may approve it; a draft that fails its checks is not sent.</text></step>
     <step id="tgdwv"><text>Refuse a release by who asked for it or wrote it, unless the organization allows
         that.</text></step>
