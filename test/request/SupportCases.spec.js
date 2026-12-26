@@ -867,6 +867,49 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
     }
 })
 
+feature("only a case workflow is chosen and changed, but a setting keeps the flow it has; a need of a move that is not given stays", {
+    when() {
+        const flowId = prefix + "_OTHER_FLOW"
+        call("create#moqui.basic.StatusFlow", {statusFlowId: flowId, statusTypeId: "Request", description: "Kept in Tools"})
+        const save = parameters => run(state.admin, S + "save#ServiceDefaults", {organizationPartyId: org, ...parameters})
+        const move = (caseWorkflowId, parameters) =>
+            run("john.doe", S + "save#CaseWorkflow", {caseWorkflowId, statusId: "ReqSubmitted", toStatusId: "ReqInProgress", ...parameters})
+        const chosen = [
+            save({caseWorkflowId: flowId}),
+            run(state.admin, S + "save#ServiceRequestType", {
+                organizationPartyId: org,
+                requestTypeEnumId: "RqtInformation",
+                caseWorkflowId: flowId
+            }),
+            move(flowId)
+        ].map(code)
+        const policyOf = () => current("mantle.request.support.ServicePolicy", {organizationPartyId: org})[0]
+        const policy = policyOf()
+        const before = policy.caseWorkflowId
+        policy.caseWorkflowId = flowId
+        policy.update()
+        const kept = [save({caseWorkflowId: flowId, reopenWindowDays: 14}).error, policyOf().caseWorkflowId]
+        kept.push(save({caseWorkflowId: before}).error, policyOf().caseWorkflowId)
+        const caseWorkflowId = move(null, {description: "Spec needs", manageRequired: "Y"}).caseWorkflowId
+        // a workflow made before StatusFlow.managedBy was there
+        const flow = one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId})
+        flow.managedBy = null
+        flow.update()
+        const again = move(caseWorkflowId).error
+        const needs = current("mantle.request.support.CaseTransition", {caseWorkflowId}).map(row => row.manageRequired)
+        const {error: noMove} = move(caseWorkflowId, {statusId: "ReqOnHold", toStatusId: "ReqWaitingCustomer"})
+        return {before, chosen, kept, again, needs, noMove, managedBy: one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}).managedBy}
+    },
+    then({before, chosen, kept, again, needs, noMove, managedBy}) {
+        chosen == ["WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN"]
+        kept == ["", prefix + "_OTHER_FLOW", "", before]
+        again == ""
+        needs == ["Y"]
+        managedBy == "mr-mantle"
+        noMove.includes("A request does not move from On hold to Waiting for customer")
+    }
+})
+
 feature("tags on a case: added, replaced (the old one ended), an unknown tag refused", {
     when() {
         const create = {organizationPartyId: org, tagCode: "Customer", description: "Customer follow-up"}

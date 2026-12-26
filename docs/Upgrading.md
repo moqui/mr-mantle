@@ -213,6 +213,17 @@ billed beyond what was ordered, so a later shipment of the line bills nothing.
 `mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
 already, and says what is not available. It does nothing for a completed order, which needs nothing.
 
+## A case workflow is one that this component keeps (December 2026)
+
+`save#ServiceDefaults`, `save#ServiceRequestType`, `save#CaseWorkflow` and `save#CaseStatusMapping` take only a case workflow: a `StatusFlow` of type
+Request whose `managedBy` is mr-mantle, as `save#CaseWorkflow` makes it. Any other flow gets `WORKFLOW_UNKNOWN`. No data has to change:
+
+- A workflow made before `managedBy` was there is known by its moves or labels (`CaseTransition`, `CaseStatusMapping`), and gets its `managedBy` with
+  its next move.
+- A policy or a request type that names any other flow of requests keeps it, and may be saved with it. Its cases go on as before: the default
+  workflow's labels and moves, of which the engine allows those that the flow has. Customer Service's Status categories says so, and does not
+  change the flow.
+
 ## A support case's internal notes (December 2026)
 
 The internal notes and messages of a support case (a request with a `CaseProfile`) are read only by the people who may open the case
