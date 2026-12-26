@@ -8,22 +8,26 @@
 // CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
-const {find, denied} = lib
+const {find, denied, call} = lib
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
 // The container a move makes at the location moved to, {newContainerId, containerMade}: of a serial number no container has, or
-// the one of that number there that no asset is in, as a move that moved nothing leaves it (containerMade false)
+// the one of that number there that no asset is in, as a move that moved nothing leaves it (containerMade false), and that no
+// shipment still to go out is picked into. Nothing is made at a location that is closed.
+const unshipped = ["ShipInput", "ShipScheduled", "ShipPicked", "ShipPacked"]
 function newContainer(p, facilityId) {
     const serialNumber = String(p.newContainerSerialNumber).trim()
     if (!blank(p.toContainerId)) denied("CONTAINER_CHOICE", "Move into a new container or into one there is, not both")
     if (blank(p.toLocationSeqId)) denied("DESTINATION_REQUIRED", "Choose the location to make the container at")
+    call("mantle.facility.FacilityServices.check#FacilityLocationOpen", {facilityId, locationSeqId: p.toLocationSeqId})
     const same = field => find("mantle.product.asset.Container", {[field]: serialNumber}).limit(1).one()
     const there = same("serialNumber") || same("containerId")
     if (
         there &&
         there.facilityId === facilityId &&
         there.locationSeqId === p.toLocationSeqId &&
-        !find("mantle.product.asset.Asset", {containerId: there.containerId}).limit(1).one()
+        !find("mantle.product.asset.Asset", {containerId: there.containerId}).limit(1).one() &&
+        !find("mantle.shipment.Shipment", {pickContainerId: there.containerId}).condition("statusId", "in", unshipped).limit(1).one()
     )
         return {newContainerId: there.containerId, containerMade: false}
     if (there)
