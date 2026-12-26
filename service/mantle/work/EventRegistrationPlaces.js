@@ -251,8 +251,10 @@ function ruleSourceOf(offer, termsRevision) {
             : null
     return terms || offer
 }
-// Whether an offer's occurrence is still one of its event: a cancelled one takes no place further, neither completed, paid nor
-// confirmed, and what is left of it is cancelled (cancel#EventRegistrations).
+// Whether an offer's occurrence is still one of its event: in a cancelled one nobody completes a registration or starts a payment and
+// no one confirms a place by hand; what is left of it is cancelled (cancel#EventRegistrations). A payment already under way that
+// arrives, and an order that Sales approves later, still confirm their places: these are then open as the others are, and that step
+// cancels and refunds them.
 function takesPlace(offer) {
     const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
     return !!workEffort && !!setup().occurrenceOf(workEffort, ms(offer.occurrenceStart))

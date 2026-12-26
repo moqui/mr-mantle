@@ -346,6 +346,8 @@ const apart = work => {
 ;({
     waiting: organizationPartyIds => apart(() => waiting(organizationPartyIds)),
     keptCancelled: (workEffortId, startMs) => apart(() => keptCancelled(workEffortId, startMs)),
+    // whether an offer's date was called off before it began, for the message of a place cancelled with it
+    notHeld: offer => apart(() => dateOf(one(WORK_EFFORT, {workEffortId: offer.workEffortId}), offer)?.began === false),
     // each operation checks the caller's permission and the event's organization, and reads and writes with artifact authorization off
     execute(op, parameters) {
         if (!Object.hasOwn(operations, op)) throw new Error("Unknown operation on a cancelled event's registrations " + op)

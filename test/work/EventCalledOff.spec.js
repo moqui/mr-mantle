@@ -196,6 +196,14 @@ const atHome = workEffortId =>
     Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
         found => found.recordId === workEffortId
     )
+// the subject and the text of a cancelled place's message, as they are built for it
+const messageOf = eventRegistrationId => {
+    const {messageDeliveryId} = rows("mantle.party.MessageDelivery", {
+        eventKey: "evreg-cancelled:" + eventRegistrationId + ":EvrCancelled"
+    })[0]
+    const built = system(() => call(E + "build#RegistrationDelivery", {deliveryId: messageDeliveryId}))
+    return built.subject + "|" + built.bodyText
+}
 const total = list => list.reduce((sum, item) => sum.add(toDecimal(item.amount)), toDecimal(0))
 
 spec({
@@ -619,6 +627,10 @@ feature(
                 r.named.attendedCount == 1
             refunds(r.held) == ",ErfNone"
             r.after == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled,EvrCancelled"
+            // the message of a place of a date that is not held says so
+            messageOf(r.coming[1]).includes("The event does not take place: Spec offer HELD1|Spec offer HELD1")
+            !messageOf(r.coming[1]).includes("The hall is closed")
+            messageOf(r.held[1]).startsWith("Your registration is cancelled: Spec offer HELD0|")
         }
     }
 )
