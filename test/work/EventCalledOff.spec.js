@@ -13,6 +13,7 @@ const EVENTS = "mantle.work.EventServices."
 const R = "mantle.work.registration.EventRegistration"
 const PAYMENT = "mantle.account.payment.Payment"
 const T = "mantle.account.PaymentTestServices."
+const capture = ec.factory.getTool("MailCapture")
 const prefix = "MKCO"
 const org = prefix + "_ORG",
     otherOrg = prefix + "_ORG_B",
@@ -163,6 +164,7 @@ const total = list => list.reduce((sum, item) => sum.add(toDecimal(item.amount))
 
 spec({
     setupSpec() {
+        capture.enable()
         system(() => {
             organization(org, "Called off")
             organization(otherOrg, "Called off B")
@@ -271,6 +273,7 @@ spec({
         })
     },
     cleanupSpec() {
+        capture.reset()
         login("john.doe")
     }
 })
