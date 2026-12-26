@@ -151,6 +151,8 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        // the bills' editor may approve too, and may not open a customer's invoice
+        helper().call("create#moqui.security.UserGroupPermission", {userGroupId: f.users.ap, userPermissionId: "INVOICE_APPROVE", fromDate: 0})
         const ruleId = ec.service
             .sync()
             .name("create#mantle.approval.ApprovalPolicy")
@@ -172,10 +174,11 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 action: "finalize",
                 lastUpdatedStamp: read.lastUpdatedStamp
             })
-            // its editor asks for the approval: the approver is told, once however often it is asked, until it is decided
+            // its editor asks for the approval: the approver who may open it is told, once however often it is asked, until it
+            // is decided
             const ask = () => native("request#InvoiceApproval", {invoiceId: invoice.invoiceId, lastUpdatedStamp: read.lastUpdatedStamp})
             ask()
-            ask()
+            const {notifiedCount} = ask()
             const told = () =>
                 helper()
                     .lib.rows("moqui.security.user.NotificationMessage", {topic: "InvoiceApproval", recordId: invoice.invoiceId})
@@ -195,7 +198,7 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 lastUpdatedStamp: read.lastUpdatedStamp,
                 operationKey: "spec-invcap-rule-approve"
             })
-            return {capabilities, refused, waiting, approverId, approved, decided: told()}
+            return {capabilities, refused, waiting, notifiedCount, approverId, approved, decided: told()}
         } finally {
             login("john.doe")
             ec.artifactExecution.disableAuthz()
@@ -207,9 +210,9 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 .call()
         }
     },
-    then({capabilities, refused, waiting, approverId, approved, decided}) {
+    then({capabilities, refused, waiting, notifiedCount, approverId, approved, decided}) {
         capabilities.approvalRequired == true && capabilities.canRequestApproval == true
-        waiting.filter(userId => userId == approverId).length == 1 && decided.length == 0
+        waiting.join() == approverId && notifiedCount == 1 && decided.length == 0
         refused.includes("APPROVAL_REQUIRED")
         approved.statusId == "InvoiceFinalized"
     }

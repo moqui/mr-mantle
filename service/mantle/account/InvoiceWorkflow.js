@@ -725,7 +725,8 @@ function requestApproval(p) {
     const {invoiceId, invoiceTotal, currencyUomId} = record
     approvalNotices("clearNotices", {invoiceId})
     return approvalNotices("notify", {
-        permission: "INVOICE_APPROVE",
+        // who may approve it, and may open a customer's invoice (InvoiceWorkflowLib.js)
+        permission: ["INVOICE_APPROVE", ["ACCOUNTING_VIEW", "ACCOUNTING_ADMIN", "RECEIVABLE_VIEW"]],
         organizationPartyId,
         invoiceId,
         message: {invoiceId, organizationPartyId, amount: String(invoiceTotal ?? 0), currencyUomId}
