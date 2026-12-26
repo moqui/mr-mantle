@@ -24,7 +24,7 @@
     <moqui.basic.StatusItem statusId="PchApplied" statusTypeId="ProductionChange" description="Applied" sequenceNum="2" statusColor="positive"/>
     <moqui.basic.StatusItem statusId="PchRefused" statusTypeId="ProductionChange" description="Refused" sequenceNum="3" statusColor="negative"/>
     <moqui.basic.StatusFlow statusFlowId="ProductionChange" statusTypeId="ProductionChange"
-            description="Production change review"/>
+            description="Production change review" managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="ProductionChange" statusId="PchRequested" toStatusId="PchApplied"
             transitionName="Apply"/>
     <moqui.basic.StatusFlowTransition statusFlowId="ProductionChange" statusId="PchRequested" toStatusId="PchRefused"
@@ -197,7 +197,7 @@
         permission, still cannot take it through a generic update. transition#ProductionOrder is the path to a run's status and
         checks the run's state and facts besides. -->
     <moqui.basic.StatusFlow statusFlowId="WorkEffortProduction" statusTypeId="WorkEffort"
-            description="Production runs: unrelease, and hold before start with its resume as released"/>
+            description="Production runs: unrelease, and hold before start with its resume as released" managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortProduction" statusId="WeApproved" toStatusId="WeInPlanning"
             transitionName="Unrelease" userPermissionId="PRODUCTION_PLAN"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortProduction" statusId="WeApproved" toStatusId="WeOnHold"
@@ -272,7 +272,8 @@
             sequenceNum="1"/>
     <moqui.basic.StatusItem statusId="PlsApproved" statusTypeId="ProductionLoss" description="Recorded" sequenceNum="2"/>
     <moqui.basic.StatusItem statusId="PlsRefused" statusTypeId="ProductionLoss" description="Refused" sequenceNum="3"/>
-    <moqui.basic.StatusFlow statusFlowId="ProductionLoss" statusTypeId="ProductionLoss" description="Production loss approval"/>
+    <moqui.basic.StatusFlow statusFlowId="ProductionLoss" statusTypeId="ProductionLoss" description="Production loss approval"
+            managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="ProductionLoss" statusId="PlsPending" toStatusId="PlsApproved"
             transitionName="Approve" userPermissionId="PRODUCTION_SUPERVISE"/>
     <moqui.basic.StatusFlowTransition statusFlowId="ProductionLoss" statusId="PlsPending" toStatusId="PlsRefused"

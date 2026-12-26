@@ -379,8 +379,8 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="save" noun="CaseWorkflow">
-        <description>A case workflow (a new one by its description: a StatusFlow of the Request statuses, Data-Model-Review M9)
-            and, with statusId and toStatusId, one of its moves (design StatusCategories CaseTransitionPolicy) from its date:
+        <description>A case workflow (a new one by its description: a StatusFlow of the Request statuses, Data-Model-Review M9;
+            managedBy mr-mantle, so Tools' Status Flows copies it and does not change it) and, with statusId and toStatusId, one of its moves (design StatusCategories CaseTransitionPolicy) from its date:
             whether it needs a resolution, a reason or SUPPORT_CASE_MANAGE, and whether the customer is told; with end, ends
             the move. A move must be one of the Default request flow (STATUS_FLOW_MISSING). The workflow's StatusFlowTransition
             rows are kept equal to its moves not ended (or the default workflow's, while it has none of its own), so the

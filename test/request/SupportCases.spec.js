@@ -851,7 +851,7 @@ feature("a case's status follows its workflow's StatusFlow: its own moves allowe
     then(r) {
         r.defaultCase.statusFlowId == "CwfDefault"
         r.plain.statusFlowId == null
-        r.made.error == "" && r.flow.statusTypeId == "Request"
+        r.made.error == "" && r.flow.statusTypeId == "Request" && r.flow.managedBy == "mr-mantle"
         code(r.byOne) == "PERMISSION_DENIED"
         r.flowMoves.includes("ReqSubmitted>ReqInProgress") && r.flowMoves.includes("ReqInProgress>ReqOnHold")
         !r.flowMoves.includes("ReqSubmitted>ReqCompleted") && !r.flowMoves.includes("ReqInProgress>ReqCompleted")

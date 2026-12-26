@@ -279,7 +279,7 @@ along with this software (see the LICENSE.md file). If not, see
                 Request.statusFlowId; its labels (CaseStatusMapping) and its moves with their flags (CaseTransition) are its
                 extensions, and its StatusFlowTransition rows are the moves the engine allows (SupportCases.js syncFlow). The
                 default one's rows are seeded in 15-seed-initial/SupportCases.xml -->
-            <moqui.basic.StatusFlow statusFlowId="CwfDefault" statusTypeId="Request" description="Default case workflow"/>
+            <moqui.basic.StatusFlow statusFlowId="CwfDefault" statusTypeId="Request" description="Default case workflow" managedBy="mr-mantle"/>
             <!-- the status categories a mapping gives a status (design StatusCategories) -->
             <moqui.basic.EnumerationType description="Case Status Category" enumTypeId="CaseStatusCategory"/>
             <moqui.basic.Enumeration enumId="CscOpen" description="Open" sequenceNum="1" enumTypeId="CaseStatusCategory"/>

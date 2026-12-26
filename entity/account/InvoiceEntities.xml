@@ -245,7 +245,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- ========== Receivable Invoice StatusFlow ========== -->
             <!-- NOTE 2019-03-08: on existing databases (deployed with code from before 2019-03-08) load the data from here down to support new status flows -->
 
-            <moqui.basic.StatusFlow statusFlowId="InvoiceReceivable" statusTypeId="Invoice" description="Invoice Receivable"/>
+            <moqui.basic.StatusFlow statusFlowId="InvoiceReceivable" statusTypeId="Invoice" description="Invoice Receivable" managedBy="mr-mantle"/>
             <!-- available statuses in flow -->
             <moqui.basic.StatusFlowItem statusFlowId="InvoiceReceivable" statusId="InvoiceInProcess"/>
             <moqui.basic.StatusFlowItem statusFlowId="InvoiceReceivable" statusId="InvoiceFinalized"/>
@@ -284,7 +284,7 @@ along with this software (see the LICENSE.md file). If not, see
 
             <!-- ========== Payable Invoice StatusFlow ========== -->
 
-            <moqui.basic.StatusFlow statusFlowId="InvoicePayable" statusTypeId="Invoice" description="Invoice Payable"/>
+            <moqui.basic.StatusFlow statusFlowId="InvoicePayable" statusTypeId="Invoice" description="Invoice Payable" managedBy="mr-mantle"/>
             <!-- available statuses in flow -->
             <moqui.basic.StatusFlowItem statusFlowId="InvoicePayable" statusId="InvoiceIncoming"/>
             <moqui.basic.StatusFlowItem statusFlowId="InvoicePayable" statusId="InvoiceReceived"/>
@@ -320,7 +320,7 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="InvoicePayable" statusId="InvoiceSent" toStatusId="InvoiceApproved" transitionSequence="2" transitionName="Approve"/>
 
             <!-- ========== Special (hidden) Invoice StatusFlow ========== -->
-            <moqui.basic.StatusFlow statusFlowId="InvoiceSpecial" statusTypeId="Invoice" description="Invoice Special"/>
+            <moqui.basic.StatusFlow statusFlowId="InvoiceSpecial" statusTypeId="Invoice" description="Invoice Special" managedBy="mr-mantle"/>
             <!-- Shared issue of a supplier's bill, with receiving and approving on the payable row -->
             <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoiceFinalized" toStatusId="InvoicePmtSent" transitionName="Apply supplier credit"/>
             <moqui.basic.StatusFlowTransition statusFlowId="InvoiceSpecial" statusId="InvoicePmtSent" toStatusId="InvoiceFinalized" transitionName="Unapply supplier credit"/>

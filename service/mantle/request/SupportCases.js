@@ -994,6 +994,9 @@ function flowMoves(workflowId) {
     return moves
 }
 function syncFlow(workflowId) {
+    // from its first move here the flow is this component's: what else changes it (Tools' Status flows) leaves it
+    if (!one("moqui.basic.StatusFlow", {statusFlowId: workflowId})?.managedBy)
+        call("update#moqui.basic.StatusFlow", {statusFlowId: workflowId, managedBy: "mr-mantle"})
     const wanted = flowMoves(workflowId)
     for (const row of rows("moqui.basic.StatusFlowTransition", {statusFlowId: workflowId}))
         if (!wanted.delete(row.statusId + ">" + row.toStatusId))
@@ -1058,7 +1061,8 @@ function saveWorkflow(p) {
         call("create#moqui.basic.StatusFlow", {
             statusFlowId: caseWorkflowId,
             statusTypeId: "Request",
-            description: text(p.description)
+            description: text(p.description),
+            managedBy: "mr-mantle"
         })
         // a new workflow moves as the default one until it has moves of its own
         syncFlow(caseWorkflowId)
