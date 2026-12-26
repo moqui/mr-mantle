@@ -1953,7 +1953,8 @@ methods.updatePost = (p) => {
     update(event, { body, editedDate: now() })
     update(st, {
         revision: r,
-        approvedRevision: st.statusId === 'FpsApproved' ? r : null,
+        // a removed post keeps the one that was approved: readers saw it (ForumModeration.js wasShown)
+        approvedRevision: st.statusId === 'FpsApproved' ? r : st.approvedRevision,
     })
     update(t, { revision: Number(t.revision) + 1 })
     // An explicit attachment list is the desired set. Omission preserves legacy edits.

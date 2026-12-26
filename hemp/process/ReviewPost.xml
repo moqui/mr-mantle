@@ -39,7 +39,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="th8lk"><text>Silence or suspend a member for a time or for good, in the site or in one category, with
         a reason, and only a member who ranks below the moderator.</text></step>
     <step id="tjwhw"><text>Let the author of a refused post ask again; that is reviewed as a matter of its own.
-        Agreeing does not bring the post back: a moderator restores it in the topic.</text></step>
+        Agreeing shows the post again, by the rules of a restore in its topic, and is refused with their reason where
+        those refuse. Not agreeing leaves the post as it is.</text></step>
     <step id="tgfhd"><text>Show the rest of a private conversation only when a site owner other than the one who
         asked agrees.</text></step>
 </process-outline>

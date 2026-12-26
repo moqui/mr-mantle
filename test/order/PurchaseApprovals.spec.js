@@ -432,7 +432,8 @@ feature(
                 noReason,
                 refused,
                 status: statusOf(orderId),
-                afterRefusal: waiting("PurchaseOrderApproval", orderId)
+                afterRefusal: waiting("PurchaseOrderApproval", orderId),
+                lastAsked: Number(messageOf("PurchaseOrderApproval", orderId).sourceRevision)
             }
         },
         then(r) {
@@ -445,9 +446,84 @@ feature(
             r.refused.error == ""
             r.status == "OrderRejected"
             r.afterRefusal.length == 0
+            // the rejection's own revision (its lines cancelled) asks nobody
+            r.lastAsked == r.revised
         }
     }
 )
+
+feature(
+    "an order placed again after its changed revision was refused is sent to its approvers at each later change",
+    {
+        when() {
+            const orderId = placedOrder(20)
+            for (const approver of [state.first, state.second])
+                run(approver, P + "decide#PurchaseApproval", {orderId, orderRevision: revisionOf(orderId)})
+            const approved = statusOf(orderId)
+            run(state.buyer, O + "start#PurchaseRevision", {orderId, reason: "More"})
+            run(state.buyer, O + "apply#PurchaseRevision", {
+                orderId,
+                itemChanges: [{orderItemSeqId: "01", quantity: 24}],
+                reason: "More"
+            })
+            const refused = run(state.first, P + "decide#PurchaseApproval", {
+                orderId,
+                orderRevision: revisionOf(orderId),
+                decision: "refuse",
+                reason: "Twenty is enough"
+            })
+            const hold = rows("mantle.order.OrderHoldReason", {orderId}).find(row => !row.releasedDate)
+            call(O + "release#OrderHold", {orderHoldReasonId: hold.orderHoldReasonId, releaseComment: "Spec"})
+            const released = statusOf(orderId)
+            const changes = [22, 21].map(quantity => {
+                call(O + "update#OrderItem", {orderId, orderItemSeqId: "01", quantity})
+                const revision = revisionOf(orderId)
+                return {
+                    asked: Number(messageOf("PurchaseOrderApproval", orderId).sourceRevision) === revision,
+                    waiting: waiting("PurchaseOrderApproval", orderId).join(),
+                    pending: rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId, statusId: "ApvPending"})
+                        .map(row => Number(row.recordRevision) - revision)
+                        .join()
+                }
+            })
+            return {approved, refused, released, changes}
+        },
+        then({approved, refused, released, changes}) {
+            approved == "OrderApproved"
+            refused.error == "" && refused.statusId == "OrderHold"
+            released == "OrderPlaced"
+            changes.every(row => row.asked && row.pending == "0")
+            changes.every(row => row.waiting == [state.first, state.second].sort().join())
+        }
+    }
+)
+
+feature("with the approval gate off, an approval of the order itself closes the request that waits, and no approver keeps its notice", {
+    when() {
+        const gate = approvalGateEnabled =>
+            call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, approvalGateEnabled})
+        const orderId = placedOrder(20)
+        const before = waiting("PurchaseOrderApproval", orderId)
+        gate("N")
+        const approved = run(state.second, O + "approve#Order", {orderId})
+        gate("Y")
+        return {
+            before,
+            approved,
+            status: statusOf(orderId),
+            requests: rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId}).map(row => row.statusId),
+            decisions: decisionsOf("PasOrder", orderId).length,
+            after: waiting("PurchaseOrderApproval", orderId)
+        }
+    },
+    then({before, approved, status, requests, decisions, after}) {
+        before.length == 2
+        approved.error == "" && status == "OrderApproved"
+        // no step was decided, so none is on record as decided
+        requests == ["ApvSuperseded"] && decisions == 0
+        after.length == 0
+    }
+})
 
 feature(
     "a budget under Stop refuses the approval, an overrider's reason passes it with the commitment reserved at the order's revision, and the cancel releases it",
