@@ -553,11 +553,11 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="find" noun="CalledOffRegistrations" allow-remote="false" read-only="true">
         <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind,
-            began and certain, how many are open, paid and for how much, how many of those left were checked in (attendedCount, not
-            among the open), and the refunds of those cancelled with it). kind is event (the event or the whole series is cancelled),
-            occurrence (this date alone) or ended (its series now ends before it: cancelled with the dates that follow, or these became
-            a series of their own, which the calendar does not tell apart). began: the date had begun when it was cancelled, so it may
-            have been held. certain is false for both: they are cancelled only when a person names the date.
+            began and certain, how many are open, paid and for how much, how many were checked in to a date that had begun
+            (attendedCount, not among the open), and the refunds of those cancelled with it). kind is event (the event or the whole
+            series is cancelled), occurrence (this date alone) or ended (its series now ends before it: cancelled with the dates that
+            follow, or these became a series of their own, which the calendar does not tell apart). began: the date had begun when it
+            was cancelled, so it may have been held. certain is false for both: they are cancelled only when a person names the date.
             MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="workEffortId"/>
@@ -575,7 +575,8 @@ along with this software (see the LICENSE.md file). If not, see
             every open registration of its cancelled dates, or of one of them, each in a transaction of its own as any cancellation is
             (its place, entry code, order, refund and message), and refunds what was paid in full, whatever the accepted terms give a
             buyer who cancels, or the part named (an override recorded with the reason). A payment only authorized is released whole.
-            Who was checked in is left as they are, of any date (attendedCount): change#Registrations cancels one who is named.
+            Who was checked in to a date that had begun when it was cancelled is left as they are (attendedCount):
+            change#Registrations cancels one who is named. Of a date cancelled before it began they are cancelled as the others are.
             One that fails is named in failures and stays open while the others go on; run again it takes only what is open. A refund
             that fails leaves its place cancelled and is Accounting's to finish (refundFailedCount); it is not asked for again. An event
             restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED), and with no
@@ -596,9 +597,10 @@ along with this software (see the LICENSE.md file). If not, see
                 end</description></parameter>
             <parameter name="failedCount" type="Integer"/>
             <parameter name="failures" type="List"><description>{registrationId, name, message}</description></parameter>
-            <parameter name="leftCount" type="Integer"><description>The registrations still open, but for who was checked
-                in</description></parameter>
-            <parameter name="attendedCount" type="Integer"><description>Who was checked in, left as they are</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>The registrations still open, without those
+                of attendedCount</description></parameter>
+            <parameter name="attendedCount" type="Integer"><description>Who was checked in to a date that had begun, left
+                as they are</description></parameter>
             <parameter name="restored" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('cancelEvent', context))</script></actions>

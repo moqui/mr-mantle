@@ -11,8 +11,10 @@
 //   day one) may have been held, in whole or in part: it too is cancelled only when its offer is named, and Home and Today do not ask
 //   for it. It goes by when it was called off, not by now: a date cancelled in time is certain whenever the step is run (dateOf, the
 //   one test of the list, the step and Home).
-// - Who was checked in came: the step takes no such registration, of any date. The list counts them, and a manager cancels one by
-//   selecting it among the registrations (EventRegistrationPlaces.js changeRegistrations).
+// - Who was checked in to such a date came: the step takes no such registration, also when the date is named. The list counts them, and
+//   a manager cancels one by selecting it among the registrations (EventRegistrationPlaces.js changeRegistrations). A date called off
+//   before it began was held for nobody: who was checked in ahead (check-in opens a day before) is cancelled, refunded and told as
+//   the others are.
 // - The step cancels every open registration (held, whether or not its hold ended, paid, confirmed, waiting, in review), each in a
 //   transaction of its own through cancelPlaces, the one way of every cancellation (the place, the entry code, the order, the refund,
 //   the message). A paid place is refunded in full, whatever its terms give a buyer who cancels, or by the part named, with the reason.
@@ -58,15 +60,18 @@ function manageScope() {
     return userScope
 }
 const checkedIn = eventRegistrationId => !!one(ATTENDANCE, {eventRegistrationId})
-// An offer's live registrations: {open, attended}, those the step cancels and those checked in, which it leaves.
-function liveOf(eventRegistrationOfferId) {
+// The live registrations of an offer's date: {open, attended}, those the step cancels and those who came to a date that had begun
+// when it was called off, which it leaves.
+function liveOf({offer: {eventRegistrationOfferId}, date}) {
     const live = Array.from(
         find(REGISTRATION, {eventRegistrationOfferId})
             .condition("statusId", "in", places().LIVE_STATES)
             .orderBy("eventRegistrationId")
             .list()
     )
-    const came = new Set(live.length ? rows(ATTENDANCE, {eventRegistrationOfferId}).map(row => row.eventRegistrationId) : [])
+    const came = new Set(
+        live.length && date.began ? rows(ATTENDANCE, {eventRegistrationOfferId}).map(row => row.eventRegistrationId) : []
+    )
     return {
         open: live.filter(row => !came.has(row.eventRegistrationId)),
         attended: live.filter(row => came.has(row.eventRegistrationId))
@@ -154,7 +159,7 @@ function findCalledOff(p) {
             : one(OFFER, {eventRegistrationOfferId: text(p.eventRegistrationOfferId)})?.workEffortId)
     const {workEffort, offers} = calledOffOf(manageScope(), workEffortId)
     const calledOffList = offers.map(({offer, date}) => {
-        const {open, attended} = liveOf(offer.eventRegistrationOfferId)
+        const {open, attended} = liveOf({offer, date})
         const ended = rows(REGISTRATION, {eventRegistrationOfferId: offer.eventRegistrationOfferId, eventCancelled: "Y"})
         const refunds = statusId => ended.filter(row => row.refundStatusId === statusId).length
         return Object.assign(
@@ -178,7 +183,7 @@ function findCalledOff(p) {
 }
 // The called-off offers of organizations that still have open registrations, a count each and never an attendee, for Marketing's home
 // and Today: of a cancelled event or series, then the newest dates of recurring events. Not a date that had begun when it was called
-// off, nor who was checked in: nothing says that these are to be cancelled, and Home would ask for them for ever.
+// off: nothing says that its registrations are to be cancelled, and Home would ask for them for ever.
 function waiting(organizationPartyIds) {
     if (!organizationPartyIds.length) return []
     const counted = narrow =>
@@ -187,7 +192,6 @@ function waiting(organizationPartyIds) {
                 find(OPEN_COUNT)
                     .condition("organizationPartyId", "in", organizationPartyIds)
                     .condition("registrationStatusId", "in", places().LIVE_STATES)
-                    .condition("attendedRegistrationId", "is-null", null)
             )
                 .selectField("eventRegistrationOfferId,workEffortId,occurrenceStart,publicTitle,timeZone,registrationCount")
                 .orderBy("-occurrenceStart")
@@ -221,7 +225,7 @@ function waiting(organizationPartyIds) {
 }
 
 // ===== cancel#EventRegistrations =====
-// What refuses the step at once: {offers, reason, percent}, the offers it is for.
+// What refuses the step at once: {offers, reason, percent}, the offers it is for with their dates.
 function checkCancel(p) {
     const {workEffort, offers} = calledOffOf(manageScope(), p.workEffortId)
     const reason = text(p.reason)
@@ -239,7 +243,7 @@ function checkCancel(p) {
             "EVENT_NOT_CANCELLED",
             "This event is not cancelled: its registrations are cancelled one by one, or those you select"
         )
-    return {workEffort, offers: chosen.map(({offer}) => offer), reason, percent}
+    return {workEffort, offers: chosen, reason, percent}
 }
 function cancelEvent(p) {
     const {offers, reason, percent} = checkCancel(p)
@@ -249,9 +253,9 @@ function cancelEvent(p) {
     let cancelledCount = 0,
         refundCount = 0,
         restored = false
-    for (const offer of offers) {
+    for (const {offer, date} of offers) {
         const offerId = offer.eventRegistrationOfferId
-        for (const {eventRegistrationId} of liveOf(offerId).open) {
+        for (const {eventRegistrationId} of liveOf({offer, date}).open) {
             let still = true,
                 done = [],
                 row = null,
@@ -261,7 +265,7 @@ function cancelEvent(p) {
                     places().lockOffer(offerId)
                     // the event as it is now: one restored since keeps the rest
                     still = !!setup().calledOff(one(WORK_EFFORT, {workEffortId: offer.workEffortId}), offer)
-                    if (!still || checkedIn(eventRegistrationId)) return
+                    if (!still || (date.began && checkedIn(eventRegistrationId))) return
                     done = places().cancelPlaces(
                         [eventRegistrationId],
                         cancelReason,
@@ -292,7 +296,7 @@ function cancelEvent(p) {
             }
         }
     }
-    const left = offers.map(offer => liveOf(offer.eventRegistrationOfferId))
+    const left = offers.map(liveOf)
     for (const failure of failures.slice(0, limits.named)) {
         const row = one(REGISTRATION, {eventRegistrationId: failure.registrationId})
         failure.name = row?.attendeePartyId ? places().partyName(row.attendeePartyId) : failure.registrationId

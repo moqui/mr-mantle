@@ -61,8 +61,8 @@ along with this software (see the LICENSE.md file). If not, see
         register, complete or pay one any more, and tell the events managers what is still open. A payment already
         under way, or an order approved later, still confirms its place, which is then open as the others are. When
         one of them asks, cancel each open registration on its own and pay back what was paid in full, or the part
-        they enter, whatever the terms say. Leave who was checked in, and take a date that had begun when it was
-        cancelled only when they choose it.</text></step>
+        they enter, whatever the terms say. Take a date that had begun when it was cancelled only when they choose it,
+        and leave who was checked in to it.</text></step>
     <step id="t45r2"><text>Send the notices the organizer set, before the start, after the end or on a change, once
         for each registration.</text></step>
 </process-outline>

@@ -3,7 +3,8 @@
 // then cancels every open one and refunds what was paid in full, whatever the terms give, or by the part named; one that fails is named
 // and the rest go on, and a second run takes only it, with no second refund or message; a payment that arrives after it is refunded, or
 // leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; a date that had begun when it
-// was cancelled is taken only when it is named, and who was checked in by no such step; a refund that fails is told; an event restored
+// was cancelled is taken only when it is named, and who was checked in to it by no such step,
+// while who was checked in ahead to a date cancelled in time is cancelled as the others are; a refund that fails is told; an event restored
 // brings no registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
 // site, sending profile, test gateway, tax authority, tickets and events.
 // Run: ./moq test mr-mantle --spec EventCalledOff
@@ -581,12 +582,12 @@ feature("nothing of a cancelled event is completed, paid or confirmed; Home and 
 })
 
 feature(
-    "a date that had begun when its series was cancelled is taken only when it is named, and who was checked in by no such step",
+    "a date that had begun when its series was cancelled is taken only when it is named, and only its checked-in people keep their places",
     {
         when() {
             const {workEffortId, offers} = ids.held
             const held = paid(offers[0], 2).registrationIds
-            const coming = enter(offers[1], 1, 2).registrationIds
+            const coming = paid(offers[1], 2).registrationIds
             const later = enter(offers[2], 1, 1).registrationIds
             checkIn(held[0], offers[0])
             checkIn(coming[0], offers[1])
@@ -599,7 +600,11 @@ feature(
             const afterCertain = states([...held, ...coming, ...later])
             const homeAfter = atHome(workEffortId)
             const named = step(workEffortId, {eventRegistrationOfferId: offers[0], refundPercent: "0"})
-            waitFor(() => refunds([held[1]]) === "ErfNone" && [held[1], coming[1]].every(id => messages(id)))
+            waitFor(
+                () =>
+                    refunds([held[1], ...coming]) === "ErfNone,ErfRefunded,ErfRefunded" &&
+                    [held[1], ...coming].every(id => messages(id))
+            )
             return {
                 found,
                 home,
@@ -614,11 +619,14 @@ feature(
         },
         then(r) {
             r.found.map(date => [date.kind, date.began, date.certain, date.openCount, date.attendedCount].join(" ")).join() ==
-                "event true false 1 1,event false true 1 1,event false true 1 0"
+                "event true false 1 1,event false true 2 0,event false true 1 0"
             r.found[0].kindText == "Cancelled after this date began"
-            r.home.length == 2 && r.home.every(found => found.reason == "Cancelled: 1 registration is still open")
-            r.certain.cancelledCount == 2 && r.certain.leftCount == 0 && r.certain.attendedCount == 1
-            r.afterCertain == "EvrConfirmed,EvrConfirmed,EvrConfirmed,EvrCancelled,EvrCancelled"
+            r.home
+                .map(found => found.reason)
+                .sort()
+                .join() == "Cancelled: 1 registration is still open,Cancelled: 2 registrations are still open"
+            r.certain.cancelledCount == 3 && r.certain.leftCount == 0 && r.certain.attendedCount == 0
+            r.afterCertain == "EvrConfirmed,EvrConfirmed,EvrCancelled,EvrCancelled,EvrCancelled"
             r.homeAfter.length == 0
             // nothing is refunded of 0%, and no refund is said
             r.named.cancelledCount == 1 &&
@@ -626,10 +634,11 @@ feature(
                 r.named.refundFailedCount == 0 &&
                 r.named.attendedCount == 1
             refunds(r.held) == ",ErfNone"
-            r.after == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled,EvrCancelled"
-            // the message of a place of a date that is not held says so
-            messageOf(r.coming[1]).includes("The event does not take place: Spec offer HELD1|Spec offer HELD1")
-            !messageOf(r.coming[1]).includes("The hall is closed")
+            r.after == "EvrConfirmed,EvrCancelled,EvrCancelled,EvrCancelled,EvrCancelled"
+            // who was checked in ahead gets the refund and the message too, which says that the date is not held
+            refunds(r.coming) == "ErfRefunded,ErfRefunded" && r.coming.every(id => messages(id) == 1)
+            messageOf(r.coming[0]).includes("The event does not take place: Spec offer HELD1|Spec offer HELD1")
+            !messageOf(r.coming[0]).includes("The hall is closed")
             messageOf(r.held[1]).startsWith("Your registration is cancelled: Spec offer HELD0|")
         }
     }

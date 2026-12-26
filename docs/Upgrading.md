@@ -9,8 +9,8 @@ before the change. A new database needs nothing.
 `cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,
 `complete#Registration`, `start#RegistrationPayment` and `confirm#Registration` are now refused, its waitlist waits, and no ticket or
 reminder goes out. A payment already under way, or an order Sales approves later, still confirms its place, which then counts as open.
-`cancel#EventRegistrations` cancels what is open and refunds it in full, for a holder of `MARKETING_EVENT_MANAGE`; it leaves who was checked in,
-and takes a date that had begun when it was cancelled only when that date is named. After the upgrade, Marketing's Home and Today show the
+`cancel#EventRegistrations` cancels what is open and refunds it in full, for a holder of `MARKETING_EVENT_MANAGE`. It takes a date that had
+begun when it was cancelled only when that date is named, and leaves who was checked in to it. After the upgrade, Marketing's Home and Today show the
 events cancelled before they began that still have open registrations. `EventRegistration.eventCancelled` is new, and empty for those
 cancelled before.
 

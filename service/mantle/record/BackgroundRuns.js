@@ -105,7 +105,9 @@ const kinds = {
                       })
                     : null,
                 out.attendedCount
-                    ? expand("${count} checked in: their registrations are left as they are", {count: out.attendedCount})
+                    ? expand("${count} checked in to a date that had begun: their registrations are left as they are", {
+                          count: out.attendedCount
+                      })
                     : null,
                 out.restored
                     ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
