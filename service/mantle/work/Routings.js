@@ -382,11 +382,13 @@ function operation(p) {
     if (data.sequenceNum == null) data.sequenceNum = 10
     validateOperation(data, g)
     const operationWorkEffortId = old?.workEffortId || ec.entity.sequencedIdPrimary(W, 0, 50)
-    // an operation whose predecessors change, or that comes back, does not close a loop; one a draft has already is named by
-    // validate, and stays open to the change that ends it
+    // an operation that gets a predecessor, or that comes back, does not close a loop; one a draft has already is named by
+    // validate, and a predecessor can always be taken away
+    const had = methods().idsOf(old?.methodPredecessorIds),
+        added = methods().idsOf(data.methodPredecessorIds).filter(id => !had.includes(id))
     if (
         data.methodRemoved !== "Y" &&
-        (data.methodPredecessorIds !== methods().idsOf(old?.methodPredecessorIds).join(",") || old?.methodRemoved === "Y") &&
+        (added.length || old?.methodRemoved === "Y") &&
         followsItself(
             [
                 ...standing(operations).filter(o => o.workEffortId !== operationWorkEffortId),

@@ -548,6 +548,16 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
             const foreign = link(drill, weldId),
                 other = link(drill, glue, "turn")
             const removed = link(drill, saw, "remove")
+            // a draft from before the check, or a data load: Glue is in two loops, and each arrow of them can be taken away
+            const loops = [
+                [glue, saw],
+                [glue, drill],
+                [drill, glue]
+            ]
+            for (const [workEffortId, predecessorWorkEffortId] of loops)
+                call("create#mantle.work.method.WorkEffortMethodPredecessor", {workEffortId, predecessorWorkEffortId})
+            const looped = call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
+            const untied = loops.map(([operation, predecessor]) => link(operation, predecessor, "remove").error)
             return {
                 order,
                 added,
@@ -559,11 +569,13 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
                 foreign,
                 other,
                 removed,
+                looped,
+                untied,
                 valid: call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
             }
         })
     },
-    then({order, added, second, again, loop, self, form, foreign, other, removed, valid}) {
+    then({order, added, second, again, loop, self, form, foreign, other, removed, looped, untied, valid}) {
         const waits = detail => detail.nextOperationRows.map(o => o.methodPredecessorIds || "").join("|")
         order.error.includes("not a predecessor")
         waits(added) == "|" + glue + "|"
@@ -575,6 +587,8 @@ feature("an arrow is one predecessor more or less; one that makes a loop is refu
         foreign.error.includes("not in this routing")
         other.error.includes("Add or remove")
         waits(removed) == "|" + glue + "|"
+        looped == false
+        untied.join("|") == "||"
         valid == true
     }
 })
