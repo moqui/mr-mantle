@@ -954,8 +954,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>A request held for review in a service queue (mail or the public form from staff, another party or an
             unknown sender; F62): accept makes it a case for the customer given, else its sender, who takes the Customer
             role (CUSTOMER_REQUIRED for a staff sender; CUSTOMER_UNAVAILABLE for a customer not served); dismiss cancels it
-            with the reason. Needs SUPPORT_CASE_EDIT and the queue's organization (RECORD_UNAVAILABLE); refuses a request
-            that is not held (NOT_HELD) and another decision (DECISION_INVALID).</description>
+            with the reason. Needs SUPPORT_CASE_EDIT, the queue's organization and a queue the user may work in, as every
+            change of a case does: a restricted queue is its team's alone (RECORD_UNAVAILABLE). Refuses a request that is not
+            held (NOT_HELD) and another decision (DECISION_INVALID).</description>
         <in-parameters>
             <parameter name="requestId" required="true"/>
             <parameter name="decision" required="true"><description>accept or dismiss</description></parameter>

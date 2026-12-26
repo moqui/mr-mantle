@@ -5,7 +5,7 @@
 // once with the route's text and the acknowledgement no response; a reply joining by its references, a verified token
 // joining and a stranger's token or forged references not; an automatic reply attached, no reply to the case, nothing
 // sent, and an automatic message on no case making nothing; an unknown sender and staff held for review, accepted or
-// dismissed; the dry run; the queue's intake token (the party-less RequestCategory kind) issued, used with the queue's
+// dismissed by who may work in the queue; the dry run; the queue's intake token (the party-less RequestCategory kind) issued, used with the queue's
 // limit and revoked; a logged call meeting first response and an internal one not; a forum topic escalated through a
 // route a Submitted request on channel ScForum, held for a poster who is no customer until accepted, and an article drafted
 // from it named in letters of any script with their combining marks, in NFC (ForumIntegration.js); at most three
@@ -770,6 +770,81 @@ feature("an unknown sender and staff are held for review, not cases; a held requ
         r.staffRequest.statusId == "ReqCancelled"
     }
 })
+
+feature(
+    "a held request is decided by who may work in its queue: a restricted queue by its team alone, a team's by its managers too",
+    {
+        when() {
+            const channels = ec.resource.script("component://mr-mantle/service/mantle/request/Channels.js")
+            const {teamPartyId} = run(state.admin, S + "save#ServiceTeam", {
+                organizationPartyId: org,
+                teamName: "Channel privacy team"
+            })
+            const queue = (description, visibilityEnumId) =>
+                run(state.admin, S + "save#ServiceQueue", {
+                    organizationPartyId: org,
+                    description,
+                    visibilityEnumId,
+                    responsibleTeamPartyId: teamPartyId
+                }).requestCategoryId
+            const restricted = queue("Channel Privacy", "SqvRestricted"),
+                team = queue("Channel Team", "SqvTeam")
+            const held = (subject, value) => {
+                const id = receive({fromAddress: subject.toLowerCase() + ".sch@example.net", subject, bodyText: "Hello."})
+                mail(id, value)
+                return requestOf(id)
+            }
+            const decide = (username, requestId, decision = "accept") =>
+                run(username, S + "review#HeldRequest", {requestId, decision})
+            const [first, second] = [held("HeldFirst", restricted), held("HeldSecond", restricted)]
+            const ofTeam = held("HeldTeam", team)
+            const decides = (username, id) => {
+                login(username)
+                const answer = channels.decidesHeldIn(id)
+                login("john.doe")
+                ec.artifactExecution.disableAuthz()
+                return answer
+            }
+            const out = {
+                count: channels.heldCount([restricted, team]),
+                listed: channels.heldRequests([restricted, team]).map(row => row.requestId),
+                newest: channels.heldRequests([restricted, team], 1).length,
+                // nobody is on the team yet
+                nobody: [state.admin, state.agent].map(username => code(decide(username, first))),
+                reason: decide(state.admin, first).error,
+                manager: decides(state.admin, restricted)
+            }
+            run(state.admin, S + "save#ServiceTeamMember", {teamPartyId, partyId: state.agent})
+            out.member = [decides(state.agent, restricted), decide(state.agent, first).isCase]
+            out.after = [channels.heldCount([restricted]), channels.heldRequests([restricted]).map(row => row.requestId)]
+            out.managerOfTeams = decide(state.admin, ofTeam, "dismiss").statusId
+            // one whose restricted queue ends waits until the queue is current again
+            run(state.admin, S + "save#ServiceQueue", {requestCategoryId: restricted, end: true})
+            run(state.admin, S + "save#ServiceQueue", {requestCategoryId: team, end: true})
+            out.ended = [channels.endedHeldQueueIds(org), code(decide(state.agent, second))]
+            const again = run(state.admin, S + "save#ServiceQueue", {
+                requestCategoryId: restricted,
+                visibilityEnumId: "SqvRestricted",
+                responsibleTeamPartyId: teamPartyId
+            })
+            out.again = [again.error, channels.endedHeldQueueIds(org).length, decide(state.agent, second, "dismiss").statusId]
+            return Object.assign(out, {ids: {restricted, first, second, ofTeam}})
+        },
+        then(r) {
+            r.count == 3
+            r.listed.slice().sort() == [r.ids.first, r.ids.second, r.ids.ofTeam].sort()
+            r.newest == 1
+            r.nobody == ["RECORD_UNAVAILABLE", "RECORD_UNAVAILABLE"]
+            r.reason.includes("who may work in its queue decides it")
+            r.manager == false
+            r.member == [true, true]
+            r.after == [1, [r.ids.second]]
+            r.managerOfTeams == "ReqCancelled"
+            r.ended == [[r.ids.restricted], "RECORD_UNAVAILABLE"]
+            r.again == ["", 0, "ReqCancelled"]
+        }
+    }
+)
 
 feature("the dry run names the outcome without writing; a route that ignores unknown senders makes nothing", {
     when() {

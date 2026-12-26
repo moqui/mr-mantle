@@ -1349,3 +1349,10 @@ and tax records and their file (`PayrollDocumentServices`) are refused without `
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
 `data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
+
+## A held message is decided by who may work in its queue (December 2026)
+
+`review#HeldRequest` asks for the queue, as every change of a case does: what is held for review in a restricted queue is accepted or
+dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
+BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
+can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.
