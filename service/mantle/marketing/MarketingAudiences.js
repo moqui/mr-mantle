@@ -780,6 +780,18 @@ function recordOwnConsent({contactListId, partyId, preferredContactMechId}, stat
         updateSolicitation: false
     })
 }
+// Of some lists, the Marketing ones whose people confirm for themselves, so that a screen offers no acceptance by staff: a Set of ids.
+function confirmedByPerson(contactListIds) {
+    if (!contactListIds.length) return new Set()
+    const of = entityName => Array.from(find(entityName).condition("contactListId", "in", contactListIds).disableAuthz().list())
+    const policies = Map.groupBy(of(POLICY), row => row.contactListId)
+    const confirming = of(LIST).filter(
+        list =>
+            listTypes.includes(list.contactListTypeEnumId) &&
+            messages().confirmationRequired(lib.rowInEffect(policies.get(list.contactListId) || []))
+    )
+    return new Set(confirming.map(list => list.contactListId))
+}
 // The same refusal for a party another than the user's own, by a service that accepts at once; a list that is not Marketing's has no policy.
 function requireOwnAccept(list, partyId) {
     if (!list || !listTypes.includes(list.contactListTypeEnumId)) return
@@ -1263,6 +1275,7 @@ const operations = {
         withdrawalOf,
         requireStaffAccept,
         requireOwnAccept,
+        confirmedByPerson,
         recordLeft,
         recordJoined,
         askSummary,
