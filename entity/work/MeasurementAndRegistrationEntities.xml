@@ -605,22 +605,26 @@ along with this software (see the LICENSE.md file). If not, see
     </entity>
     <!-- ===== end of Marketing P18 ===== -->
 
-    <!-- An offer's registrations counted by the fields selected, with whether its event is cancelled or repeats, for the ones left open
-        by a cancelled event (EventRegistrationsCalledOff.js) -->
+    <!-- An offer's registrations counted by the fields selected, with whether its event is cancelled or repeats and whether they were
+        checked in, for the ones left open by a cancelled event (EventRegistrationsCalledOff.js) -->
     <view-entity entity-name="EventRegistrationOfferCount" package="mantle.work.registration">
         <member-entity entity-alias="REG" entity-name="mantle.work.registration.EventRegistration"/>
         <member-relationship entity-alias="OFR" join-from-alias="REG" relationship="offer"/>
         <member-relationship entity-alias="WEFF" join-from-alias="OFR" relationship="workEffort"/>
         <member-entity entity-alias="RECUR" entity-name="mantle.work.effort.WorkEffortRecurrence" join-from-alias="OFR" join-optional="true">
             <key-map field-name="workEffortId"/></member-entity>
+        <member-entity entity-alias="ATT" entity-name="mantle.work.registration.EventAttendance" join-from-alias="REG" join-optional="true">
+            <key-map field-name="eventRegistrationId"/></member-entity>
         <alias name="eventRegistrationOfferId" entity-alias="OFR"/>
         <alias name="workEffortId" entity-alias="OFR"/>
         <alias name="organizationPartyId" entity-alias="OFR"/>
         <alias name="occurrenceStart" entity-alias="OFR"/>
         <alias name="publicTitle" entity-alias="OFR"/>
+        <alias name="timeZone" entity-alias="OFR"/>
         <alias name="eventStatusId" entity-alias="WEFF" field="statusId"/>
         <alias name="recurrenceWorkEffortId" entity-alias="RECUR" field="workEffortId"/>
         <alias name="registrationStatusId" entity-alias="REG" field="statusId"/>
+        <alias name="attendedRegistrationId" entity-alias="ATT" field="eventRegistrationId"/>
         <alias name="registrationCount" entity-alias="REG" field="eventRegistrationId" function="count" type="number-integer"/>
     </view-entity>
 </entities>

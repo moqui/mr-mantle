@@ -42,6 +42,7 @@ const REGISTRATION = "mantle.work.registration.EventRegistration"
 const RESERVATION = "mantle.work.registration.EventReservation"
 const ACTION = "mantle.work.registration.EventRegistrationAction"
 const TERMS = "mantle.work.registration.EventRegistrationTerms"
+const ATTENDANCE = "mantle.work.registration.EventAttendance"
 const WORK_EFFORT = "mantle.work.effort.WorkEffort"
 const PUBLICATION = "mantle.party.FormPublication"
 // the places that count against capacity (P16's SEAT_STATES), the ones still alive, and the ones a cancellation ends
@@ -877,6 +878,12 @@ function findRegistrations(p) {
         return offers.get(id)
     }
     const found = Array.from(query.orderBy("-createdDate").limit(limits.find).list())
+    const checkIns = new Map()
+    for (let index = 0; index < found.length; index += 200) {
+        const ids = found.slice(index, index + 200).map(row => row.eventRegistrationId)
+        for (const row of find(ATTENDANCE).condition("eventRegistrationId", "in", ids).list())
+            checkIns.set(row.eventRegistrationId, row.checkInDate)
+    }
     const list = found.map(row => {
         const offer = offerOfRow(row.eventRegistrationOfferId)
         return Object.assign(placeView(row, offer, {internal: true}), {
@@ -884,6 +891,7 @@ function findRegistrations(p) {
             offerTitle: offer?.publicTitle || "",
             occurrenceText: offer ? lib.dateText(offer.occurrenceStart) : "",
             createdText: lib.dateText(row.createdDate),
+            checkInText: lib.dateText(checkIns.get(row.eventRegistrationId)),
             paymentText: payments().paymentText(row),
             revision: ms(row.lastUpdatedStamp)
         })

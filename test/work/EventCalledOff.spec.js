@@ -2,8 +2,9 @@
 // EventRegistrationsCalledOff.js): cancelling an event in the calendar changes no registration; an events manager of its organization
 // then cancels every open one and refunds what was paid in full, whatever the terms give, or by the part named; one that fails is named
 // and the rest go on, and a second run takes only it, with no second refund or message; a payment that arrives after it is refunded, or
-// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; an event restored brings no
-// registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
+// leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; a date that had begun when it
+// was cancelled is taken only when it is named, and who was checked in by no such step; a refund that fails is told; an event restored
+// brings no registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
 // site, sending profile, test gateway, tax authority, tickets and events.
 // Run: ./moq test mr-mantle --spec EventCalledOff
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
@@ -160,6 +161,41 @@ const messages = eventRegistrationId =>
     rows("mantle.party.MessageDelivery", {eventKey: "evreg-cancelled:" + eventRegistrationId + ":EvrCancelled"}).length
 const setOrder = (entered, statusId) =>
     system(() => call("update#mantle.order.OrderHeader", {orderId: paymentOf(entered).orderId, statusId}))
+const WORK_EFFORT = "mantle.work.effort.WorkEffort"
+const OFFER = "mantle.work.registration.EventRegistrationOffer"
+// an event and its dates moved by some days, as time that passes would
+const moveDays = (event, days) =>
+    system(() => {
+        const moved = value => new Date(Number(value) + days * dayMs)
+        const {estimatedStartDate, estimatedCompletionDate} = row(WORK_EFFORT, {workEffortId: event.workEffortId})
+        call("update#" + WORK_EFFORT, {
+            workEffortId: event.workEffortId,
+            estimatedStartDate: moved(estimatedStartDate),
+            estimatedCompletionDate: moved(estimatedCompletionDate)
+        })
+        for (const eventRegistrationOfferId of event.offers) {
+            const {occurrenceStart, occurrenceEnd} = row(OFFER, {eventRegistrationOfferId})
+            call("update#" + OFFER, {
+                eventRegistrationOfferId,
+                occurrenceStart: moved(occurrenceStart),
+                occurrenceEnd: moved(occurrenceEnd)
+            })
+        }
+    })
+const checkIn = (eventRegistrationId, eventRegistrationOfferId) =>
+    system(() =>
+        make("mantle.work.registration.EventAttendance", {
+            eventRegistrationId,
+            eventRegistrationOfferId,
+            organizationPartyId: org,
+            methodEnumId: "EamCode",
+            checkInDate: new Date()
+        })
+    )
+const atHome = workEffortId =>
+    Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
+        found => found.recordId === workEffortId
+    )
 const total = list => list.reduce((sum, item) => sum.add(toDecimal(item.amount)), toDecimal(0))
 
 spec({
@@ -267,7 +303,32 @@ spec({
                 starts: [0, 7, 14, 21].map(days => start + days * dayMs),
                 rrule: "FREQ=WEEKLY;COUNT=6"
             })
+            ids.held = eventFor("HELD", 5, {
+                starts: [0, 7, 14].map(days => start + days * dayMs),
+                rrule: "FREQ=WEEKLY;COUNT=6"
+            })
+            ids.running = eventFor("RUNNING", 5)
+            ids.intime = eventFor("INTIME", 5)
+            ids.refused = eventFor("REFUSED", 5)
+            // an all-day series that starts today where the day begins first on earth, for an event there and for one where it begins last
+            const today = ec.l10n.format(new Date(), "yyyy-MM-dd", null, "Pacific/Kiritimati")
+            for (const [key, timeZone] of [
+                ["EAST", "Pacific/Kiritimati"],
+                ["WEST", "Etc/GMT+12"]
+            ]) {
+                ids[key] = eventFor(key, 5, {starts: [Date.parse(today + "T00:00:00Z")], rrule: "FREQ=WEEKLY", offer: {timeZone}})
+                call("update#" + WORK_EFFORT, {
+                    workEffortId: ids[key].workEffortId,
+                    allDayStart: today,
+                    estimatedStartDate: null,
+                    estimatedCompletionDate: null
+                })
+            }
             users.manager = user(prefix, "manager", [org], ["MARKETING_VIEW", "MARKETING_EVENT_MANAGE"])
+            // the step runs in the background as who asks for it, by their own grants
+            ec.resource
+                .script("component://mr-mantle/test/ServiceGrants.js")
+                .services(users.manager, [E + "cancel#EventRegistrations"], [])
             users.reader = user(prefix, "reader", [org], ["MARKETING_VIEW"])
             users.other = user(prefix, "other", [otherOrg], ["MARKETING_VIEW", "MARKETING_EVENT_MANAGE"])
         })
@@ -475,9 +536,7 @@ feature("nothing of a cancelled event is completed, paid or confirmed; Home and 
         const started = enter(offerId, 1, 1, false)
         const unpaid = enter(offerId, 0, 1)
         const waitingAt = () => ({
-            home: Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#Attention", {})).rows).filter(
-                found => found.recordId === workEffortId
-            ),
+            home: atHome(workEffortId),
             today: Array.from(must(manager("mantle.marketing.MarketingWorkspaceServices.get#TodayItems", {})).items).filter(
                 found => found.recordId === workEffortId
             )
@@ -512,3 +571,170 @@ feature("nothing of a cancelled event is completed, paid or confirmed; Home and 
         r.after.home.length == 0 && r.after.today.length == 0
     }
 })
+
+feature(
+    "a date that had begun when its series was cancelled is taken only when it is named, and who was checked in by no such step",
+    {
+        when() {
+            const {workEffortId, offers} = ids.held
+            const held = paid(offers[0], 2).registrationIds
+            const coming = enter(offers[1], 1, 2).registrationIds
+            const later = enter(offers[2], 1, 1).registrationIds
+            checkIn(held[0], offers[0])
+            checkIn(coming[0], offers[1])
+            // the first date was two days before the series is cancelled
+            moveDays(ids.held, -7)
+            cancelInCalendar(workEffortId)
+            const found = calledOff(workEffortId)
+            const home = atHome(workEffortId)
+            const certain = step(workEffortId)
+            const afterCertain = states([...held, ...coming, ...later])
+            const homeAfter = atHome(workEffortId)
+            const named = step(workEffortId, {eventRegistrationOfferId: offers[0], refundPercent: "0"})
+            waitFor(() => refunds([held[1]]) === "ErfNone" && [held[1], coming[1]].every(id => messages(id)))
+            return {
+                found,
+                home,
+                certain,
+                afterCertain,
+                homeAfter,
+                named,
+                held,
+                coming,
+                after: states([...held, ...coming, ...later])
+            }
+        },
+        then(r) {
+            r.found.map(date => [date.kind, date.began, date.certain, date.openCount, date.attendedCount].join(" ")).join() ==
+                "event true false 1 1,event false true 1 1,event false true 1 0"
+            r.found[0].kindText == "Cancelled after this date began"
+            r.home.length == 2 && r.home.every(found => found.reason == "Cancelled: 1 registration is still open")
+            r.certain.cancelledCount == 2 && r.certain.leftCount == 0 && r.certain.attendedCount == 1
+            r.afterCertain == "EvrConfirmed,EvrConfirmed,EvrConfirmed,EvrCancelled,EvrCancelled"
+            r.homeAfter.length == 0
+            // nothing is refunded of 0%, and no refund is said
+            r.named.cancelledCount == 1 &&
+                r.named.refundCount == 0 &&
+                r.named.refundFailedCount == 0 &&
+                r.named.attendedCount == 1
+            refunds(r.held) == ",ErfNone"
+            r.after == "EvrConfirmed,EvrCancelled,EvrConfirmed,EvrCancelled,EvrCancelled"
+        }
+    }
+)
+
+feature("whether a date had begun goes by when it was cancelled, not by when the step is run, and by the event's own zone", {
+    when() {
+        // of several days, cancelled on its second
+        const running = enter(ids.running.offerId, 1, 1).registrationIds
+        moveDays(ids.running, -6)
+        system(() =>
+            call("update#" + WORK_EFFORT, {
+                workEffortId: ids.running.workEffortId,
+                estimatedCompletionDate: new Date(Date.now() + 2 * dayMs)
+            })
+        )
+        cancelInCalendar(ids.running.workEffortId)
+        const home = atHome(ids.running.workEffortId)
+        const unnamed = step(ids.running.workEffortId)
+        const kept = states(running)
+        const named = step(ids.running.workEffortId, {eventRegistrationOfferId: ids.running.offerId})
+        // cancelled before it began, and its time has come since
+        const intime = enter(ids.intime.offerId, 1, 1).registrationIds
+        cancelInCalendar(ids.intime.workEffortId)
+        sleep(10)
+        system(() => call("update#" + WORK_EFFORT, {workEffortId: ids.intime.workEffortId, estimatedStartDate: new Date()}))
+        sleep(10)
+        const passed = calledOff(ids.intime.workEffortId)[0]
+        const late = step(ids.intime.workEffortId)
+        // two dates of a series left out of it one after the other, the second when the first had begun
+        const first = Math.ceil(Date.now() / 1000) * 1000 + 1000
+        const text = millis =>
+            new Date(millis)
+                .toISOString()
+                .replace(/[-:]/g, "")
+                .replace(/\.\d{3}/, "")
+        const pair = system(() => eventFor("PAIR", 5, {starts: [first, first + 7 * dayMs], rrule: "FREQ=WEEKLY;COUNT=6"}))
+        const leaveOut = values =>
+            system(() =>
+                call("update#mantle.work.effort.WorkEffortRecurrence", {workEffortId: pair.workEffortId, exdates: values})
+            )
+        leaveOut(text(first))
+        sleep(Math.max(0, first + 20 - Date.now()))
+        leaveOut(text(first) + "," + text(first + 7 * dayMs))
+        const began = event => {
+            cancelInCalendar(event.workEffortId)
+            return calledOff(event.workEffortId)[0].began
+        }
+        return {
+            home,
+            unnamed,
+            kept,
+            named,
+            passed,
+            late,
+            running,
+            intime,
+            pair: calledOff(pair.workEffortId).map(date => date.kind + " " + date.certain),
+            east: began(ids.EAST),
+            west: began(ids.WEST)
+        }
+    },
+    then(r) {
+        r.home.length == 0
+        code(r.unnamed) == "DATE_REQUIRED" && r.kept == "EvrConfirmed"
+        r.named.cancelledCount == 1 && states(r.running) == "EvrCancelled"
+        r.passed.certain && !r.passed.began
+        r.late.cancelledCount == 1 && states(r.intime) == "EvrCancelled"
+        r.pair.join() == "occurrence true,occurrence true"
+        r.east == true
+        r.west == false
+    }
+})
+
+feature(
+    "a payment under way when its event is cancelled still confirms its place, and a refund that fails is told as a problem",
+    {
+        when() {
+            const {workEffortId, offerId} = ids.refused
+            const entered = enter(offerId, 0, 1)
+            startPayment(entered)
+            cancelInCalendar(workEffortId)
+            paymentArrives(entered)
+            waitFor(() => paymentOf(entered).statusId === "PmntDelivered")
+            const confirmed = states(entered.registrationIds)
+            const refundBy = service =>
+                system(() =>
+                    call("update#mantle.account.method.PaymentGatewayConfig", {
+                        paymentGatewayConfigId: gateway,
+                        refundServiceName: T + service
+                    })
+                )
+            refundBy("alwaysDecline#PaymentRefund")
+            must(
+                manager("mantle.record.BackgroundRunServices.start#Run", {
+                    runKind: "EventCancellation",
+                    parameters: {workEffortId, reason: "The hall is closed"}
+                })
+            )
+            const run = waitFor(() => {
+                const latest = manager("mantle.record.BackgroundRunServices.get#LatestRun", {
+                    runKind: "EventCancellation",
+                    recordKey: workEffortId
+                }).backgroundRun
+                return latest && !latest.running ? latest : null
+            }, 9000)
+            refundBy("alwaysApprove#PaymentRefund")
+            return {confirmed, run, found: calledOff(workEffortId)[0], again: step(workEffortId), entered}
+        },
+        then(r) {
+            r.confirmed == "EvrConfirmed"
+            r.run.hasProblems
+            r.run.resultMessage.includes("1 registrations cancelled") && r.run.resultMessage.includes("1 refunds failed")
+            states(r.entered.registrationIds) == "EvrCancelled" && refunds(r.entered.registrationIds) == "ErfFailed"
+            r.found.openCount == 0 && r.found.refundFailedCount == 1
+            // it is Accounting's to finish: not asked for again
+            r.again.cancelledCount == 0 && r.again.refundCount == 0 && r.again.refundFailedCount == 0
+        }
+    }
+)

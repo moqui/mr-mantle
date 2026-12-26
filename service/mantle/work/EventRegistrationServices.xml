@@ -294,7 +294,7 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="Registrations" allow-remote="false" read-only="true">
         <description>The registrations of an offer, an event's offers or every offer of the caller's organizations (RECORD_UNAVAILABLE
             for another organization's), by state, ticket type and a name, address or id of the attendee or buyer, newest first, a page
-            at a time: each with its attendee, buyer, ticket, state, hold end, payment and refund. An events manager
+            at a time: each with its attendee, buyer, ticket, state, hold end, check-in, payment and refund. An events manager
             (MARKETING_EVENT_MANAGE); PERMISSION_DENIED otherwise.</description>
         <in-parameters>
             <parameter name="eventRegistrationOfferId"/>
@@ -552,11 +552,13 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/RegisterForEvent -->
     <service verb="find" noun="CalledOffRegistrations" allow-remote="false" read-only="true">
-        <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind
-            and certain, how many are open, paid and for how much, and the refunds of those cancelled with it). kind is event (the event
-            or the whole series is cancelled), occurrence (this date alone) or ended (its series now ends before it: cancelled with
-            the dates that follow, or these became a series of their own, which the calendar does not tell apart, so certain is
-            false). MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind,
+            began and certain, how many are open, paid and for how much, how many of those left were checked in (attendedCount, not
+            among the open), and the refunds of those cancelled with it). kind is event (the event or the whole series is cancelled),
+            occurrence (this date alone) or ended (its series now ends before it: cancelled with the dates that follow, or these became
+            a series of their own, which the calendar does not tell apart). began: the date had begun when it was cancelled, so it may
+            have been held. certain is false for both: they are cancelled only when a person names the date.
+            MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="workEffortId"/>
             <parameter name="eventRegistrationOfferId"><description>In place of the event: any of its offers</description></parameter>
@@ -573,22 +575,30 @@ along with this software (see the LICENSE.md file). If not, see
             every open registration of its cancelled dates, or of one of them, each in a transaction of its own as any cancellation is
             (its place, entry code, order, refund and message), and refunds what was paid in full, whatever the accepted terms give a
             buyer who cancels, or the part named (an override recorded with the reason). A payment only authorized is released whole.
-            One that fails is named in failures and stays open while the others go on; run again it takes only what is open. An event
-            restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED).
+            Who was checked in is left as they are, of any date (attendedCount): change#Registrations cancels one who is named.
+            One that fails is named in failures and stays open while the others go on; run again it takes only what is open. A refund
+            that fails leaves its place cancelled and is Accounting's to finish (refundFailedCount); it is not asked for again. An event
+            restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED), and with no
+            date named when none is certain (DATE_REQUIRED).
             MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
             <parameter name="eventRegistrationOfferId"><description>One date's offer; empty: every date that is cancelled for certain.
-                A date after the end of its series (ended) is taken only when it is named</description></parameter>
+                A date after the end of its series (ended), and one that had begun when it was cancelled (began), are taken only when
+                they are named</description></parameter>
             <parameter name="reason"/>
             <parameter name="refundPercent"><description>The part of each paid place refunded; empty: 100</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="cancelledCount" type="Integer"/>
             <parameter name="refundCount" type="Integer"/>
+            <parameter name="refundFailedCount" type="Integer"><description>The refunds of this run that had failed at its
+                end</description></parameter>
             <parameter name="failedCount" type="Integer"/>
             <parameter name="failures" type="List"><description>{registrationId, name, message}</description></parameter>
-            <parameter name="leftCount" type="Integer"><description>The registrations still open</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>The registrations still open, but for who was checked
+                in</description></parameter>
+            <parameter name="attendedCount" type="Integer"><description>Who was checked in, left as they are</description></parameter>
             <parameter name="restored" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('cancelEvent', context))</script></actions>

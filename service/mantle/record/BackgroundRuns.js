@@ -10,9 +10,6 @@ const expand = (template, values) => ec.resource.expand(template, "", values)
 const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
 const rowsKept = "What it had done was kept: start it again for the rest."
 
-// service; entity and field: the record it is for, by the parameter that names it (one run at a time for each); title: what its
-// notification calls it; check: refuses at once what the service would refuse at once, and changes nothing; told: what it did,
-// {message, problems}; lost: what a run whose server stopped left behind; release: what lets such a run be started again.
 // Who of an import's or a merge's people were asked to confirm by the list's message, and why the others who wait were not.
 const asked = out => [
     out.askedCount
@@ -22,6 +19,9 @@ const asked = out => [
         ? expand("${count} wait and were not asked. ${why}", {count: out.notAskedCount, why: out.notAskedText})
         : null
 ]
+// service; entity and field: the record it is for, by the parameter that names it (one run at a time for each); title: what its
+// notification calls it; check: refuses at once what the service would refuse at once, and changes nothing; told: what it did,
+// {message, problems}; lost: what a run whose server stopped left behind; release: what lets such a run be started again.
 const kinds = {
     ChannelImport: {
         service: "mantle.product.StoreChannelServices.commit#ChannelImport",
@@ -99,6 +99,14 @@ const kinds = {
             message: [
                 expand("${cancelled} registrations cancelled", {cancelled: out.cancelledCount}),
                 out.refundCount ? expand("${refunds} refunds handed to Accounting", {refunds: out.refundCount}) : null,
+                out.refundFailedCount
+                    ? expand("${count} refunds failed: their registrations are cancelled, and Accounting finishes the refunds", {
+                          count: out.refundFailedCount
+                      })
+                    : null,
+                out.attendedCount
+                    ? expand("${count} checked in: their registrations are left as they are", {count: out.attendedCount})
+                    : null,
                 out.restored
                     ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
                           left: out.leftCount
@@ -115,7 +123,7 @@ const kinds = {
                     ),
                 out.failedCount > 20 ? expand("and ${count} more not cancelled", {count: out.failedCount - 20}) : null
             ],
-            problems: out.failedCount > 0 || !!out.restored
+            problems: out.failedCount > 0 || out.refundFailedCount > 0 || !!out.restored
         }),
         lost: rowsKept
     },
