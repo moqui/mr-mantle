@@ -112,7 +112,11 @@
             isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="Release routing ${methodName}"/>
 
     <!-- Sent to the topic's subscribers (NotificationTopicUser). A bill is approved or a hold released on the bill itself
-        (approve#Payable, release#InvoiceHold), never from the notification, so these have no approve service. -->
+        (approve#Payable, release#InvoiceHold), and a customer's invoice or credit on the invoice (change#InvoiceState), never from
+        the notification, so these have no approve service. -->
+    <moqui.security.user.NotificationTopic topic="InvoiceApproval" inboxEnumId="NinNotifications"
+            description="Customer invoice or credit to approve" typeString="info" showAlert="Y" persistOnSend="Y"
+            receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION" titleTemplate="Approve invoice ${invoiceId}"/>
     <moqui.security.user.NotificationTopic topic="BillApproval" inboxEnumId="NinNotifications" description="Bill to approve"
             typeString="info" showAlert="Y" persistOnSend="Y" receiveNotifications="Y" isPrivate="Y" emailTemplateId="NOTIFICATION"
             titleTemplate="Approve bill ${invoiceId}"/>

@@ -3,13 +3,14 @@
  * bound to a record of its own type (PublicSiteApp.targetId), which only an operator sets, since the app's pages read
  * that record's business data; its readiness service adds the app's checks to the site's. A new app registers here, in
  * PASS's Apps.js and the PASS runtime's <public-site> mounts (mr-pass docs/Deployment.md). root: the app may mount at
- * '/', a site's one root app; onePerSite: a site has at most one mount of it.
+ * '/', a site's one root app; onePerSite: a site has at most one mount of it; core: the site's own four, which a save of
+ * its mounts replaces as a set (Forum.js storeMounts), any other app's mount being changed only by a save that names it.
  */
 const apps = {
-    forum: { root: true },
-    account: {},
-    members: {},
-    sites: {},
+    forum: { root: true, core: true },
+    account: { core: true },
+    members: { core: true },
+    sites: { core: true },
     billing: {
         target: 'organization',
         readiness: 'mantle.account.PortalServices.check#AppReadiness',

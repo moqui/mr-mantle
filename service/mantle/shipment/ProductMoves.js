@@ -4,12 +4,34 @@
 // the operation key in a transaction of its own before any move: a retry, or a run broken off, moves by the same plan,
 // each asset under "<operationKey>/<assetId>", so each move answers its first result and the quantity moves once. Each row
 // keeps its planned source (location, container): an asset moved elsewhere since is refused (SOURCE_MOVED), not taken from
-// where it is now.
+// where it is now. A container asked for is made with the plan, so it is made once too.
 // CC0 plus patent grant.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const posting = ec.resource.script("component://mr-mantle/service/mantle/shipment/StockPosting.js")
 const {find, denied} = lib
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+
+// The container made at the location moved to, of a serial number no container has
+function newContainer(p, facilityId) {
+    const serialNumber = String(p.newContainerSerialNumber).trim()
+    if (!blank(p.toContainerId)) denied("CONTAINER_CHOICE", "Move into a new container or into one there is, not both")
+    if (blank(p.toLocationSeqId)) denied("DESTINATION_REQUIRED", "Choose the location to make the container at")
+    const same = field => find("mantle.product.asset.Container", {[field]: serialNumber}).limit(1).one()
+    if (same("serialNumber") || same("containerId"))
+        denied("SERIAL_DUPLICATE", "A container has the serial number " + serialNumber + " already; scan it to move into it")
+    const out = ec.service
+        .sync()
+        .name("mantle.product.AssetRecordServices.create#Container")
+        .parameters({
+            facilityId,
+            locationSeqId: p.toLocationSeqId,
+            containerTypeEnumId: p.containerTypeEnumId || null,
+            serialNumber
+        })
+        .throwOnError(true)
+        .call()
+    return out.containerId
+}
 
 function moveProduct(p) {
     const begun = posting.preflight(p, "StockProductMove", "STOCK_MOVE", [
@@ -22,6 +44,8 @@ function moveProduct(p) {
         "lotId",
         "toLocationSeqId",
         "toContainerId",
+        "newContainerSerialNumber",
+        "toAssetPoolId",
         "reason"
     ])
     let planned = begun.previous
@@ -58,7 +82,8 @@ function moveProduct(p) {
             posting.complete(begun.op, facility.ownerPartyId, null, null, {
                 resultCode: "PLANNED",
                 plan,
-                shortQuantity: String(left.toNumber())
+                shortQuantity: String(left.toNumber()),
+                newContainerId: blank(p.newContainerSerialNumber) ? null : newContainer(p, facility.facilityId)
             })
         )
     }
@@ -72,7 +97,8 @@ function moveProduct(p) {
             assetId: row.assetId,
             quantity: row.quantity,
             toLocationSeqId: p.toLocationSeqId || null,
-            toContainerId: p.toContainerId || null,
+            toContainerId: planned.newContainerId || p.toContainerId || null,
+            toAssetPoolId: p.toAssetPoolId || null,
             reason: p.reason || null,
             checkSource: true,
             fromLocationSeqId: row.fromLocationSeqId || null,
@@ -82,6 +108,7 @@ function moveProduct(p) {
     return {
         plan,
         shortQuantity: planned.shortQuantity,
+        newContainerId: planned.newContainerId || null,
         results: answer.results,
         movedCount: answer.okCount,
         failedCount: answer.failedCount,

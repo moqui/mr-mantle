@@ -186,6 +186,55 @@ feature("a product's quantity over two assets moves once when the request is sen
     }
 })
 
+feature("a product move makes the container asked for once, and puts what it moves in the pool named", {
+    when() {
+        const call = settle().call
+        call("create#mantle.product.asset.AssetPool", {
+            assetPoolId: "SPEC_SSG_POOL",
+            pseudoId: "SPEC_SSG_POOL",
+            ownerPartyId: f.org,
+            description: "Spec pool"
+        })
+        const move = {
+            operationKey: "spec-ssg-container",
+            facilityId: "SPEC_SSG_WH",
+            productId: "SPEC_SSG_MV",
+            quantity: 1,
+            fromLocationSeqId: "SSG-P1",
+            toLocationSeqId: "SSG-B1",
+            newContainerSerialNumber: "SPEC-SSG-PLATE",
+            toAssetPoolId: "SPEC_SSG_POOL"
+        }
+        const M = "mantle.shipment.WarehouseTaskServices.move#ProductStock"
+        login(mover)
+        const first = settle().call(M, move)
+        const again = settle().call(M, move)
+        const taken = settle().rejected(M, Object.assign({}, move, {operationKey: "spec-ssg-container-2", fromLocationSeqId: "SSG-B1"}))
+        login("john.doe")
+        const {rows} = settle().lib
+        return {
+            first,
+            again,
+            taken,
+            containers: rows("mantle.product.asset.Container", {serialNumber: "SPEC-SSG-PLATE"}).map(row => ({
+                facilityId: row.facilityId,
+                locationSeqId: row.locationSeqId,
+                containerTypeEnumId: row.containerTypeEnumId
+            })),
+            inside: rows("mantle.product.asset.Asset", {containerId: first.newContainerId}).map(row => ({
+                quantity: toDecimal(row.quantityOnHandTotal ?? 0).toNumber(),
+                assetPoolId: row.assetPoolId
+            }))
+        }
+    },
+    then({first, again, taken, containers, inside}) {
+        first.movedCount == 1 && again.alreadyApplied == true && again.newContainerId == first.newContainerId
+        taken.includes("SERIAL_DUPLICATE")
+        containers == [{facilityId: "SPEC_SSG_WH", locationSeqId: "SSG-B1", containerTypeEnumId: "CtBinShelf"}]
+        inside == [{quantity: 1, assetPoolId: "SPEC_SSG_POOL"}]
+    }
+})
+
 feature("a retry of a product move after a partial failure moves no asset from where it went since (SOURCE_MOVED)", {
     when() {
         const call = settle().call

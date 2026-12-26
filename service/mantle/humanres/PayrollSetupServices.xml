@@ -933,7 +933,8 @@ along with this software (see the LICENSE.md file). If not, see
             (REVISION_CHANGED, PAYMENT_METHOD_UNAVAILABLE): update#BankAccount ends it and starts its successor, whose id is
             answered. An empty number keeps the stored one. Numbers are never answered. Refuses a person who works for an
             internal organization outside the caller's scope (EMPLOYED_ELSEWHERE) and an ended employment with no unpaid
-            payroll invoice (EMPLOYMENT_ENDED). Tells the person (PayrollBankAccountChanged, notifiedCount); the audit log
+            payroll invoice (EMPLOYMENT_ENDED), and the caller's own account (SELF_APPROVAL: another payroll editor changes
+            it). Tells the person (PayrollBankAccountChanged, notifiedCount); the audit log
             keeps who wrote the purpose and who ended an account. Needs PAYROLL_VIEW and PAYROLL_EDIT
             (PERMISSION_DENIED).</description>
         <in-parameters>

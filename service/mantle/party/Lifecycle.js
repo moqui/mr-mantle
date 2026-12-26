@@ -11,7 +11,8 @@
 // - restore (global): the account enabled again and its end date cleared; no revoked credential, ended membership or paused
 //   schedule comes back.
 // A disable, and a removal that leaves no organization, also record the participants' steps the app supplies (participantSteps:
-// a registered owner's pause, run now, and each owned resource, waiting for a new owner). A participant step names only a service
+// a registered owner's pause, run now or, for a later date, by the daily job on it as the operator who asked (runDuePauses), and
+// each owned resource, waiting for a new owner). A participant step names only a service
 // carrying the owned-resource contract of org.moqui.admin.IdentityServices (define#OwnedResourceTransfer or
 // define#OwnedResourcePause), called through the framework's call#OwnedResourceService so it runs under its own authorization,
 // never this service's inheritable grant: Mantle reads no app's registry and calls no service written for something else, nor one
@@ -314,7 +315,7 @@ function previewLifecycle(p) {
             consequences.push("The account is disabled: sign-in is refused until it is restored")
         }
         consequences.push("Group memberships and organization relationships stay on record, unchanged")
-        consequences.push("Owned shared resources wait for a new owner; registered schedules pause")
+        consequences.push("Owned shared resources wait for a new owner; registered schedules pause" + when)
     } else if (kind === "removeOrganization") {
         consequences.push(
             planned.relationships.length + " relationship(s) with " + partyName(planned.organizationPartyId) + " end" + when
@@ -322,7 +323,7 @@ function previewLifecycle(p) {
         if (planned.endsMemberships) {
             consequences.push("It works for no other organization: its " + memberships.length + " group membership(s) end" + when)
             if (!planned.future) consequences.push("Signed out everywhere, so the ended access applies at once")
-            consequences.push("Owned shared resources wait for a new owner; registered schedules pause")
+            consequences.push("Owned shared resources wait for a new owner; registered schedules pause" + when)
         } else
             consequences.push(
                 "It still works for " +
@@ -711,7 +712,11 @@ function startLifecycle(p) {
         if (!["pause", "transfer"].includes(action) || !carriesContract(fields.actionService, action)) {
             ec.logger.error("Lifecycle " + operationId + ": participant " + fields.providerKey + " names no lifecycle " + action)
             outcome = {statusId: "UlstFailed", reasonCode: "NOT_A_PARTICIPANT", reason: "Not a registered lifecycle action"}
-        } else if (action === "pause") outcome = runPause(record, fields, reasonText)
+        } else if (action === "pause")
+            // the person works on until the date, and so do their schedules
+            outcome = planned.future
+                ? {statusId: "UlstScheduled", attemptCount: 0, reason: "On " + timeText(planned.effective)}
+                : runPause(record, fields, reasonText)
         else if (!fields.resourceId || !fields.resourceParameter || contractNames.includes(fields.resourceParameter))
             outcome = {statusId: "UlstFailed", reasonCode: "NOT_A_PARTICIPANT", reason: "The resource is not named"}
         else outcome = {statusId: "UlstWaiting", attemptCount: 0, reason: "Waiting for a new owner"}
@@ -2021,7 +2026,7 @@ const failedOnDate = (operation, step) =>
 function closeDueAccounts(partyRelationshipIds = []) {
     const only = new Set(partyRelationshipIds)
     const scheduled = [
-        ...Array.from(find(STEP).condition("statusId", "UlstScheduled").list()),
+        ...Array.from(find(STEP).condition("statusId", "UlstScheduled").list()).filter(step => step.stepKind !== "pause"),
         ...Array.from(find(STEP).condition("statusId", "UlstFailed").condition("stepKind", "in", retriedKinds).list()).filter(step =>
             failedOnDate(one(OPERATION, {userLifecycleOperationId: step.userLifecycleOperationId}), step)
         ),
@@ -2048,7 +2053,47 @@ function closeDueAccounts(partyRelationshipIds = []) {
             ec.message.popErrors()
         }
     }
+    runDuePauses(only)
     return {closed, failedList}
+}
+// The participants' pauses set for a date that has come, each run as the operator who asked for the operation, so that the owner's
+// own permission applies; for one who cannot sign in now it waits for an identity operator, and one that fails is theirs to run
+// again. A person whose account is open again, or who works for an internal organization again, keeps their schedules running.
+// A disable whose date has come is brought up to it here, with or without a pause.
+function runDuePauses(only) {
+    const due = [
+        ...rows(STEP, {stepKind: "pause", statusId: "UlstScheduled"}),
+        ...rows(OPERATION, {kindEnumId: "UlkDisable", statusId: "UlopScheduled"})
+    ]
+    for (const operationId of new Set(due.map(row => row.userLifecycleOperationId))) {
+        const operation = one(OPERATION, {userLifecycleOperationId: operationId})
+        if (!operation || (ms(operation.effectiveDate) ?? 0) > nowMs()) continue
+        if (only.size && !rows(RELATIONSHIP, {fromPartyId: operation.partyId}).some(row => only.has(row.partyRelationshipId))) continue
+        const account = one(ACCOUNT, {userId: operation.userId})
+        const stays = operation.isGlobal === "Y" ? account && !closedAt(account, null) && "The account is open" : staysOpen(operation)
+        for (const step of rows(STEP, {userLifecycleOperationId: operationId, stepKind: "pause", statusId: "UlstScheduled"})) {
+            const outcome = stays
+                ? {statusId: "UlstSkipped", reason: stays}
+                : lib.inLogin(
+                      operation.requestedByUserId,
+                      () => runPause(operation, step, text(operation.reason).slice(0, 255) || null),
+                      () => ({
+                          statusId: "UlstWaiting",
+                          reasonCode: "OPERATOR_REQUIRED",
+                          reason: "The operator who asked cannot sign in now"
+                      })
+                  )
+            recordWrite(() =>
+                keepOnStep(step, {
+                    ...outcome,
+                    attemptCount: Number(step.attemptCount || 0) + (stays ? 0 : 1),
+                    lastAttemptDate: ec.user.nowTimestamp,
+                    completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null
+                })
+            )
+        }
+        recordWrite(() => refreshStatus(operationId))
+    }
 }
 // the employment that ended with the separation an access end is of, or whose fixed term did
 function separatedEmployment(operation) {
@@ -2066,7 +2111,9 @@ function closeDueAccount(operation) {
         }
     }
     const steps = rows(STEP, {userLifecycleOperationId: operationId}).sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
-    const due = steps.filter(step => step.statusId === "UlstScheduled" || failedOnDate(operation, step))
+    const due = steps.filter(
+        step => (step.statusId === "UlstScheduled" && step.stepKind !== "pause") || failedOnDate(operation, step)
+    )
     const endDate = steps.find(step => step.stepKind === "endDate")
     const dated = endDate?.statusId === "UlstDone"
     // recorded while the person worked elsewhere too: the memberships, and the end date of one that closes, are due as well

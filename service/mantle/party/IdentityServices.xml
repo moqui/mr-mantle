@@ -565,10 +565,11 @@ along with this software (see the LICENSE.md file). If not, see
             each); a restore enables it and clears its end date, bringing back no credential, membership or schedule. A disable,
             or a removal leaving no organization, also records participantSteps (from the app's registered participants: each
             {providerKey, ownerApp, title, action pause or transfer, actionService, resourceParameter, resourceKind, resourceId,
-            resourceName}): a pause runs now, a transfer waits for a new owner; a service that does not carry the owned-resource
-            contract (org.moqui.admin.IdentityServices define#OwnedResourcePause or define#OwnedResourceTransfer) is a failed
-            step. expectedRevision, when given, is the account's revision (get#Account); a retry with the same operationKey answers
-            the first operation (retried). Refused as preview#Lifecycle says, or REVISION_CHANGED. Needs
+            resourceName}): a pause runs now, or for a later date on it (People's daily job, as the operator who asked); a
+            transfer waits for a new owner; a service that does not carry the owned-resource contract
+            (org.moqui.admin.IdentityServices define#OwnedResourcePause or define#OwnedResourceTransfer) is a failed step.
+            expectedRevision, when given, is the account's revision (get#Account); a retry with the same operationKey answers the
+            first operation (retried). Refused as preview#Lifecycle says, or REVISION_CHANGED. Needs
             ADMIN_IDENTITY_MANAGE.</description>
         <in-parameters>
             <parameter name="userId" required="true"/>
