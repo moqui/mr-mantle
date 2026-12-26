@@ -442,7 +442,7 @@ along with this software (see the LICENSE.md file). If not, see
             for a private one, which an owner or moderator accepts with add#ContactListParty or declines with
             decline#ContactListParty. A private mailbox is not shown to those outside it, so a request goes by its id (a
             link or an invitation); the requester then sees its header. A member or a pending request stays as it is; a
-            declined request may be asked again.
+            declined request may be asked again. Who had left a Marketing list takes that withdrawal back, also by a request.
         </description>
         <in-parameters><parameter name="contactListId" required="true"/></in-parameters>
         <out-parameters>
@@ -460,9 +460,10 @@ along with this software (see the LICENSE.md file). If not, see
                 statusId = access.membershipStatusId; fromDate = access.memberFromDate; return }
             if (access.isArchived) { ec.message.addError(`${access.contactList?.contactListName || contactListId} is archived`); return }
             statusId = access.isPublic ? 'CLPT_ACCEPTED' : 'CLPT_PENDING'
+            // a request too says that they want to be on the list; they are told once they are
             const joined = () => {
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').audience.recordJoined(contactListId, partyId)
-                ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellJoined(contactListId, partyId)
+                if (statusId === 'CLPT_ACCEPTED') ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellJoined(contactListId, partyId)
             }
             const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId)
             if (row != null) {
@@ -470,14 +471,14 @@ along with this software (see the LICENSE.md file). If not, see
                 row.set('statusId', statusId)
                 row.set('revision', Number(row.revision || 0) + 1)
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
-                if (statusId === 'CLPT_ACCEPTED') joined()
+                joined()
                 fromDate = row.fromDate
                 return
             }
             fromDate = ec.user.nowTimestamp
             ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
                 partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1}).disableAuthz().call()
-            if (statusId === 'CLPT_ACCEPTED' && !ec.message.hasError()) joined()
+            if (!ec.message.hasError()) joined()
         ]]></script></actions>
     </service>
     <service verb="leave" noun="ContactList">
@@ -501,7 +502,8 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="end" noun="ContactListParty">
         <description>Sets thruDate on the party's current membership of a list (internal: leave#ContactList and remove#ContactListParty
             check who may). The last owner of a mailbox is not removed while the mailbox has other members. Of a Marketing list the
-            withdrawal is recorded for who was on it (PartyConsent), so that staff who add them later do not have them asked.</description>
+            withdrawal is recorded for who was on it, or takes back a request to join again (PartyConsent), so that staff who add
+            them later do not have them asked.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="contactListPartyId"/>

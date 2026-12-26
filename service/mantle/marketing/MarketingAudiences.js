@@ -751,15 +751,17 @@ function requireStaffAccept(list, policy) {
     )
 }
 // The consent of who leaves or joins a Marketing list by the lists' own services (ContactListServices.xml), as an unsubscribe and a
-// subscription record it. Who was on the list and is taken off it withdrew from it, so that no request of staff asks them later; who
-// joins again by themselves grants it again.
+// subscription record it. Who was on the list and is taken off it withdrew from it, so that no request of staff asks them later. Who
+// joins again by themselves grants it again, also when that is a request that waits to be accepted (nothing is sent to them until
+// then); when such a request is taken back, the withdrawal stands again.
+const lastListConsent = ({contactListId, partyId}) => rows(CONSENT, {partyId, contactListId}).sort(newestFirst)[0]?.statusId
 function recordLeft(member) {
-    if (subscribed.includes(member.statusId)) recordOwnConsent(member, "PconWithdrawn", "Left the list", "Removed from the list")
+    if (subscribed.includes(member.statusId) || lastListConsent(member) === "PconGranted")
+        recordOwnConsent(member, "PconWithdrawn", "Left the list", "Removed from the list")
 }
 function recordJoined(contactListId, partyId) {
     const member = lib.rowInEffect(rows(CLP, {contactListId, partyId}))
-    const last = rows(CONSENT, {partyId, contactListId}).sort(newestFirst)[0]
-    if (member && last?.statusId === "PconWithdrawn" && partyId === ec.user.userAccount?.partyId)
+    if (member && partyId === ec.user.userAccount?.partyId && lastListConsent(member) === "PconWithdrawn")
         recordOwnConsent(member, "PconGranted", "Joined the list")
 }
 function recordOwnConsent({contactListId, partyId, preferredContactMechId}, statusId, ownText, staffText) {

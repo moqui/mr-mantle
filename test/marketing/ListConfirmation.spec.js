@@ -3,8 +3,9 @@
 // for a list that is offered nowhere; staff accept nobody there, one by one or by an import; nobody who withdrew or is suppressed is
 // written to; a list that cannot ask leaves them pending and says why; the messages of many wait for the ledger's job. The notices of
 // joining and leaving go out once for each change when the policy names a template. Who left by the lists' own service withdrew as well and
-// is asked no more; one confirmation answers every request that still waits. Nothing is sent: the queue is asserted, and the one
-// message attempted at once is captured. Standalone: a spec-local organization, users, site, lists, relay, profile and templates.
+// is asked no more, until they ask to join again themselves; one confirmation answers every request that still waits. Nothing is sent:
+// the queue is asserted, and the one message attempted at once is captured. Standalone: a spec-local organization, users, site, lists,
+// relay, profile and templates.
 // Run: ./moq test mr-mantle --spec ListConfirmation
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
 const {make, row, rows, run, system, organization, user, as, staffAccept} = lib
@@ -18,6 +19,7 @@ const POLICY = "mantle.marketing.contact.ContactListPolicy"
 const D = "mantle.party.MessageDelivery"
 const LISTS = "mantle.marketing.ContactListServices."
 const END = LISTS + "end#ContactListParty"
+const CLASSIFY = "mantle.marketing.SegmentServices.classify#Recipients"
 const prefix = "MKCF"
 const org = prefix + "_ORG",
     site = prefix + "_SITE"
@@ -102,9 +104,11 @@ spec({
                 [org],
                 ["MARKETING_AUDIENCE_VIEW", "MARKETING_AUDIENCE_EDIT", "MARKETING_CONSENT_EDIT", "MARKETING_AUDIENCE_IMPORT"]
             )
-            ec.resource
-                .script("component://mr-mantle/test/ServiceGrants.js")
-                .services(users.consent, [END, LISTS + "join#ContactList", LISTS + "leave#ContactList"], [])
+            users.joiner = user(prefix, "joiner", [org], [])
+            const own = [LISTS + "join#ContactList", LISTS + "leave#ContactList"]
+            const {services} = ec.resource.script("component://mr-mantle/test/ServiceGrants.js")
+            services(users.consent, [END, LISTS + "add#ContactListParty", CLASSIFY, ...own], [])
+            services(users.joiner, own, [])
             make("mantle.public.PublicSite", {
                 siteId: site,
                 ownerPartyId: org,
@@ -184,6 +188,19 @@ spec({
                     fromDate: ago(30)
                 })
             }
+            // the joiner agreed to marketing mail
+            run("mantle.party.ContactServices.create#EmailAddress", {
+                partyId: users.joiner,
+                emailAddress: addressOf("joiner"),
+                contactMechPurposeId: "EmailPrimary"
+            })
+            run(CONSENT + "record#PartyConsent", {
+                partyId: users.joiner,
+                purposeEnumId: "PcpMarketingEmail",
+                statusId: "PconGranted",
+                sourceEnumId: "PcsForm",
+                evidenceText: "Spec"
+            })
             // Cyd's address complained; Dee left the list long ago, with only the membership to say so
             for (const name of ["Cyd", "Gus"])
                 make("mantle.party.MessageSuppression", {
@@ -441,6 +458,48 @@ feature(
             askCodes(r.again).join() == "pending:ASK_WITHDREW"
             r.count == 2
             r.acts.join("") == "" && r.consents.join() == "PconWithdrawn,PconGranted"
+        }
+    }
+)
+
+feature(
+    "who left a private list is written to again once they ask to join it and are accepted, not when they take the request back",
+    {
+        when() {
+            const contactListId = list.other,
+                partyId = users.joiner
+            const refused = []
+            const own = action => refused.push(as(partyId, LISTS + action + "#ContactList", {contactListId}).refusal)
+            const accept = () => refused.push(as(users.consent, LISTS + "add#ContactListParty", {contactListId, partyId}).refusal)
+            // the membership, what a send to the list makes of them, and the notices of having joined
+            const now = () => {
+                const [found] = as(users.consent, CLASSIFY, {contactListId, partyIdList: [partyId]}).recipientList
+                const joins = deliveries("joiner", "MdsrcSubscriptionNotice").filter(
+                    sent => sent.templateKey === prefix + "_WELCOME"
+                )
+                return [statusOf("other", "joiner"), found.reasonCode, joins.length].join(" ")
+            }
+            own("join")
+            accept()
+            own("leave")
+            const left = now()
+            own("join")
+            const asks = now()
+            accept()
+            const accepted = now()
+            own("leave")
+            own("join")
+            own("leave")
+            // staff add them after that: they did not ask
+            accept()
+            return {refused, left, asks, accepted, added: now()}
+        },
+        then(r) {
+            r.refused.join("") == ""
+            r.left == "CLPT_ACCEPTED LIST_WITHDRAWN 1"
+            r.asks == "CLPT_PENDING PENDING 1"
+            r.accepted == "CLPT_ACCEPTED ELIGIBLE 2"
+            r.added == "CLPT_ACCEPTED LIST_WITHDRAWN 3"
         }
     }
 )
