@@ -152,7 +152,7 @@ feature("two internal organizations, their operators, staff with sessions and ke
         person("Operator", [orgId])
         member("ULC_OPERATORS", users.Operator)
         person("Heir", [orgId])
-        for (const key of ["Leaver", "Later", "Broken"]) {
+        for (const key of ["Leaver", "Later", "Retried", "Broken"]) {
             person(key, [orgId])
             member("ULC_STAFF", users[key])
         }
@@ -345,6 +345,58 @@ feature("a future end date is the account's terminateDate, so sign-in stops at t
         set.join() == "endDate:UlstDone,pause:UlstScheduled" && before.join() == set.join()
         onDate.join() == "endDate:UlstDone,pause:UlstDone" && finished == "UlopCompleted"
         jobsAfter == jobsBefore
+    }
+})
+
+feature("a dated pause that fails is tried again each day, then waits for an operator, who is told when it fails and when it waits", {
+    when() {
+        const service = "org.moqui.report.ReportServices.pause#OwnedSchedules"
+        const ending = effectiveTime + 2 * dayMillis
+        const pause = providerKey => ({providerKey, title: "Report schedules paused", action: "pause", actionService: service})
+        const operationId = as(operator(), () =>
+            result(S + "start#Lifecycle", {
+                userId: users.Retried,
+                kind: "disable",
+                effectiveDate: ending,
+                reason: "Contract ends",
+                participantSteps: [pause("spec.back"), pause("spec.gone")]
+            })
+        ).operationId
+        const step = providerKey => steps(operationId).find(row => row.providerKey == providerKey)
+        const change = (providerKey, fields) =>
+            call("update#mantle.party.UserLifecycleOperationStep", {
+                userLifecycleOperationId: operationId,
+                stepSeqId: step(providerKey).stepSeqId,
+                ...fields
+            })
+        const partyRelationshipIds = rows("mantle.party.PartyRelationship", {fromPartyId: parties.Retried}).map(row => row.partyRelationshipId)
+        const told = () =>
+            rows("moqui.security.user.NotificationMessageUser", {userId: users.Operator}).filter(row =>
+                one("moqui.security.user.NotificationMessage", {notificationMessageId: row.notificationMessageId})?.messageJson?.includes(operationId)
+            ).length
+        const runOn = day => {
+            ec.user.setEffectiveTime(ending + day * dayMillis + 3600000)
+            try {
+                call("mantle.humanres.PeopleServices.apply#DueAssignments", {partyRelationshipIds})
+            } finally {
+                ec.user.setEffectiveTime(null)
+            }
+            const [back, gone] = ["spec.back", "spec.gone"].map(step)
+            return [back.statusId, back.attemptCount, gone.statusId, gone.attemptCount, told()].join()
+        }
+        // the owner's service is not there on the date; the next day one of the two is
+        for (const providerKey of ["spec.back", "spec.gone"]) change(providerKey, {actionService: service + "Gone"})
+        const first = runOn(0)
+        change("spec.back", {actionService: service})
+        const second = runOn(1)
+        // the last of the two weeks' tries
+        change("spec.gone", {attemptCount: 13})
+        const last = runOn(13)
+        return {first, second, last, after: runOn(14), waits: step("spec.gone").reasonCode}
+    },
+    then({first, second, last, after, waits}) {
+        first == "UlstFailed,1,UlstFailed,1,1" && second == "UlstDone,2,UlstFailed,2,1"
+        last == "UlstDone,2,UlstWaiting,14,2" && after == last && waits == "OPERATOR_REQUIRED"
     }
 })
 

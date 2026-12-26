@@ -2053,47 +2053,75 @@ function closeDueAccounts(partyRelationshipIds = []) {
             ec.message.popErrors()
         }
     }
-    runDuePauses(only)
+    runDuePauses(only, failedList)
     return {closed, failedList}
 }
 // The participants' pauses set for a date that has come, each run as the operator who asked for the operation, so that the owner's
-// own permission applies; for one who cannot sign in now it waits for an identity operator, and one that fails is theirs to run
-// again. A person whose account is open again, or who works for an internal organization again, keeps their schedules running.
-// A disable whose date has come is brought up to it here, with or without a pause.
-function runDuePauses(only) {
+// own permission applies; for one who cannot sign in now it waits for an identity operator. One that fails is tried again each day,
+// MOST_TRIES times in all, and then waits for them; they are told once when it fails and once when it waits. A person whose account
+// is open again, or who works for an internal organization again, keeps their schedules running. A disable whose date has come is
+// brought up to it here, with or without a pause. Each operation is done on its own, as in closeDueAccounts.
+const duePause = (operation, step) =>
+    step.statusId === "UlstScheduled" ||
+    (step.statusId === "UlstFailed" && step.reasonCode === "STEP_FAILED" && ms(operation.effectiveDate) > ms(operation.requestedDate))
+function runDuePauses(only, failedList) {
     const due = [
         ...rows(STEP, {stepKind: "pause", statusId: "UlstScheduled"}),
+        ...rows(STEP, {stepKind: "pause", statusId: "UlstFailed"}),
         ...rows(OPERATION, {kindEnumId: "UlkDisable", statusId: "UlopScheduled"})
     ]
     for (const operationId of new Set(due.map(row => row.userLifecycleOperationId))) {
-        const operation = one(OPERATION, {userLifecycleOperationId: operationId})
-        if (!operation || (ms(operation.effectiveDate) ?? 0) > nowMs()) continue
-        if (only.size && !rows(RELATIONSHIP, {fromPartyId: operation.partyId}).some(row => only.has(row.partyRelationshipId))) continue
-        const account = one(ACCOUNT, {userId: operation.userId})
-        const stays = operation.isGlobal === "Y" ? account && !closedAt(account, null) && "The account is open" : staysOpen(operation)
-        for (const step of rows(STEP, {userLifecycleOperationId: operationId, stepKind: "pause", statusId: "UlstScheduled"})) {
-            const outcome = stays
-                ? {statusId: "UlstSkipped", reason: stays}
-                : lib.inLogin(
-                      operation.requestedByUserId,
-                      () => runPause(operation, step, text(operation.reason).slice(0, 255) || null),
-                      () => ({
-                          statusId: "UlstWaiting",
-                          reasonCode: "OPERATOR_REQUIRED",
-                          reason: "The operator who asked cannot sign in now"
-                      })
-                  )
-            recordWrite(() =>
-                keepOnStep(step, {
-                    ...outcome,
-                    attemptCount: Number(step.attemptCount || 0) + (stays ? 0 : 1),
-                    lastAttemptDate: ec.user.nowTimestamp,
-                    completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null
-                })
+        ec.message.pushErrors()
+        try {
+            ec.transaction.runRequireNew(null, "Error running the pauses of lifecycle operation " + operationId, () =>
+                runPausesOf(operationId, only)
             )
+            if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
+        } catch (error) {
+            ec.logger.error("The pauses of lifecycle operation " + operationId + " were not done: " + error.message)
+            failedList.push({operationId, message: String(error.message)})
+        } finally {
+            ec.message.clearErrors()
+            ec.message.popErrors()
         }
-        recordWrite(() => refreshStatus(operationId))
     }
+}
+function runPausesOf(operationId, only) {
+    const operation = one(OPERATION, {userLifecycleOperationId: operationId})
+    if (!operation || (ms(operation.effectiveDate) ?? 0) > nowMs()) return
+    if (only.size && !rows(RELATIONSHIP, {fromPartyId: operation.partyId}).some(row => only.has(row.partyRelationshipId))) return
+    const account = one(ACCOUNT, {userId: operation.userId})
+    const stays = operation.isGlobal === "Y" ? account && !closedAt(account, null) && "The account is open" : staysOpen(operation)
+    // every pause runs before the first of these rows is written: each has a transaction of its own
+    const outcomes = rows(STEP, {userLifecycleOperationId: operationId, stepKind: "pause"})
+        .filter(step => duePause(operation, step))
+        .map(step => ({step, outcome: stays ? {statusId: "UlstSkipped", reasonCode: null, reason: stays} : duePauseOutcome(operation, step)}))
+    recordWrite(() => {
+        for (const {step, outcome} of outcomes)
+            keepOnStep(step, {
+                reasonCode: null,
+                ...outcome,
+                attemptCount: Number(step.attemptCount || 0) + (stays ? 0 : 1),
+                lastAttemptDate: ec.user.nowTimestamp,
+                completedDate: outcome.statusId === "UlstDone" ? ec.user.nowTimestamp : null
+            })
+        refreshStatus(operationId)
+        const news = ({step, outcome}) =>
+            outcome.statusId !== step.statusId && ["UlstFailed", "UlstWaiting"].includes(outcome.statusId)
+        if (outcomes.some(news)) notifyOperators(operationId, "accessEnd", true)
+    })
+}
+function duePauseOutcome(operation, step) {
+    const waiting = reason => ({statusId: "UlstWaiting", reasonCode: "OPERATOR_REQUIRED", reason: reason.slice(0, 1000)})
+    const outcome = lib.inLogin(
+        operation.requestedByUserId,
+        () => runPause(operation, step, text(operation.reason).slice(0, 255) || null),
+        () => waiting("The operator who asked cannot sign in now")
+    )
+    const tries = Number(step.attemptCount || 0) + 1
+    return outcome.statusId === "UlstFailed" && tries >= MOST_TRIES
+        ? waiting("Failed " + tries + " times, and is not tried again by itself: " + outcome.reason)
+        : outcome
 }
 // the employment that ended with the separation an access end is of, or whose fixed term did
 function separatedEmployment(operation) {
