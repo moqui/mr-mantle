@@ -356,7 +356,8 @@ function requestOfToken(siteId, token) {
 }
 const addressOf = contactMechId =>
     contactMechId ? one("mantle.party.contact.ContactMech", {contactMechId})?.infoString || "" : ""
-const confirmedOf = row => row.verifiedDate != null
+// confirmed by this link, or accepted otherwise since, as by the link of another request of the same person
+const confirmedOf = row => row.verifiedDate != null || row.statusId === "SrsAccepted"
 // The request's view: the masked address, the topics and their consent wording, and its state.
 function requestView(organizationPartyId, rowsOfGroup) {
     const decided = rowsOfGroup.every(row => row.statusId !== "SrsPending")

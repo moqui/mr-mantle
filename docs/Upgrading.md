@@ -30,6 +30,9 @@ Three settings of a list's subscription policy (`ContactListPolicy`) did nothing
 - `noticeEmailTemplateId` and `unsubscribeNoticeEmailTemplateId`: a template chosen before the upgrade is sent from now on, to who joins and to who
   leaves. Clear it where that is not wanted.
 
+`end#ContactListParty`, and with it `leave#ContactList` and `remove#ContactListParty`, now records the withdrawal from a Marketing list
+(`PartyConsent`), as an unsubscribe does, so nobody asks who left that way. `join#ContactList` by the person themselves takes it back.
+
 The messages of an import, a merge or any request for more than one person wait for the job `run_MessageDeliveries`: 200 messages a run, every two
 minutes, within the hourly limit and quiet hours of the sending profile. Load the seed data for the new source
 `MdsrcSubscriptionNotice`. `SubscriptionRequest.askCode` is new, and empty for the requests before.

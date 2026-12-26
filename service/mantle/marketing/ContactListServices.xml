@@ -460,21 +460,24 @@ along with this software (see the LICENSE.md file). If not, see
                 statusId = access.membershipStatusId; fromDate = access.memberFromDate; return }
             if (access.isArchived) { ec.message.addError(`${access.contactList?.contactListName || contactListId} is archived`); return }
             statusId = access.isPublic ? 'CLPT_ACCEPTED' : 'CLPT_PENDING'
+            const joined = () => {
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').audience.recordJoined(contactListId, partyId)
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellJoined(contactListId, partyId)
+            }
             const row = ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').member(contactListId, partyId)
             if (row != null) {
                 // a current declined (or other) row: asked again
                 row.set('statusId', statusId)
                 row.set('revision', Number(row.revision || 0) + 1)
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
-                if (statusId === 'CLPT_ACCEPTED') ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellJoined(contactListId, partyId)
+                if (statusId === 'CLPT_ACCEPTED') joined()
                 fromDate = row.fromDate
                 return
             }
             fromDate = ec.user.nowTimestamp
             ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
                 partyId: partyId, fromDate: fromDate, statusId: statusId, revision: 1}).disableAuthz().call()
-            if (statusId === 'CLPT_ACCEPTED' && !ec.message.hasError())
-                ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellJoined(contactListId, partyId)
+            if (statusId === 'CLPT_ACCEPTED' && !ec.message.hasError()) joined()
         ]]></script></actions>
     </service>
     <service verb="leave" noun="ContactList">
@@ -497,7 +500,8 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <service verb="end" noun="ContactListParty">
         <description>Sets thruDate on the party's current membership of a list (internal: leave#ContactList and remove#ContactListParty
-            check who may). The last owner of a mailbox is not removed while the mailbox has other members.</description>
+            check who may). The last owner of a mailbox is not removed while the mailbox has other members. Of a Marketing list the
+            withdrawal is recorded for who was on it (PartyConsent), so that staff who add them later do not have them asked.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="contactListPartyId"/>
@@ -529,6 +533,8 @@ along with this software (see the LICENSE.md file). If not, see
                 row.set('thruDate', ec.user.nowTimestamp)
                 row.set('revision', Number(row.revision || 0) + 1)
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingPartyPeriods.js').save(row)
+                // leaving a Marketing list is a withdrawal from it, as an unsubscribe is
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').audience.recordLeft(row)
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellEnded(row)
                 endedCount++
             }

@@ -746,9 +746,39 @@ function requireStaffAccept(list, policy) {
             (list.contactListName || list.contactListId) +
             ", so staff accept nobody. " +
             (canAsk
-                ? "Add them without accepting: each gets the list's confirmation message"
+                ? "Add them without accepting: each gets the list's confirmation message. Who left the list before comes back only by signing up themselves"
                 : "They can be added and wait, but are not asked yet. " + reasonText)
     )
+}
+// The consent of who leaves or joins a Marketing list by the lists' own services (ContactListServices.xml), as an unsubscribe and a
+// subscription record it. Who was on the list and is taken off it withdrew from it, so that no request of staff asks them later; who
+// joins again by themselves grants it again.
+function recordLeft(member) {
+    if (subscribed.includes(member.statusId)) recordOwnConsent(member, "PconWithdrawn", "Left the list", "Removed from the list")
+}
+function recordJoined(contactListId, partyId) {
+    const member = lib.rowInEffect(rows(CLP, {contactListId, partyId}))
+    const last = rows(CONSENT, {partyId, contactListId}).sort(newestFirst)[0]
+    if (member && last?.statusId === "PconWithdrawn" && partyId === ec.user.userAccount?.partyId)
+        recordOwnConsent(member, "PconGranted", "Joined the list")
+}
+function recordOwnConsent({contactListId, partyId, preferredContactMechId}, statusId, ownText, staffText) {
+    const list = one(LIST, {contactListId})
+    if (!listTypes.includes(list?.contactListTypeEnumId)) return
+    const own = partyId === ec.user.userAccount?.partyId
+    const contactMechId = preferredContactMechId || null
+    uncheckedCall("mantle.party.ConsentServices.record#PartyConsent", {
+        partyId,
+        contactListId,
+        purposeEnumId: purposeOf(list, currentPolicy(contactListId)),
+        statusId,
+        // an address that is not the party's any more is left off
+        contactMechId:
+            contactMechId && find("mantle.party.contact.PartyContactMech", {partyId, contactMechId}).count() ? contactMechId : null,
+        sourceEnumId: own ? "PcsForm" : ec.user.userId ? "PcsStaff" : "PcsApi",
+        evidenceText: own ? ownText : staffText,
+        updateSolicitation: false
+    })
 }
 // The same refusal for a party another than the user's own, by a service that accepts at once; a list that is not Marketing's has no policy.
 function requireOwnAccept(list, partyId) {
@@ -805,6 +835,17 @@ function fileOne(list, policy, request, partyId) {
         } else recordedId = write("create#" + REQUEST, Object.assign({}, base, values, extra)).subscriptionRequestId
         return recordedId
     }
+    // who is on the list waits for nothing: the other requests that still ask them are answered as well
+    const closeOthers = () => {
+        for (const row of rows(REQUEST, {contactListId: list.contactListId, partyId, statusId: "SrsPending"}))
+            if (row.subscriptionRequestId !== recordedId)
+                write("update#" + REQUEST, {
+                    subscriptionRequestId: row.subscriptionRequestId,
+                    statusId: "SrsAccepted",
+                    reasonCode: "ALREADY_MEMBER",
+                    decidedDate: ec.user.nowTimestamp
+                })
+    }
     const destination = destinationOf(partyId, channel, request.contactMechId)
     if (!destination) {
         record("SrsRefused", "MISSING_DESTINATION")
@@ -830,6 +871,7 @@ function fileOne(list, policy, request, partyId) {
     const suppressed = blocked.suppressed.length > 0
     if (latest && subscribed.includes(latest.statusId)) {
         record("SrsAccepted", "ALREADY_MEMBER")
+        closeOthers()
         return {partyId, outcome: "existing", reasonCode: "ALREADY_MEMBER", suppressed, subscriptionRequestId: recordedId}
     }
     // the list has each person confirm: nobody else accepts for them
@@ -927,6 +969,7 @@ function fileOne(list, policy, request, partyId) {
         }).partyConsentId
     }
     record(request.accept ? "SrsAccepted" : "SrsPending", null, {partyConsentId})
+    if (request.accept) closeOthers()
     if (request.accept && policy?.noticeEmailTemplateId)
         messages().tellLater("joined", [
             {contactListPartyId, contactListId: list.contactListId, partyId, contactMechId: destination.contactMechId}
@@ -1220,6 +1263,8 @@ const operations = {
         withdrawalOf,
         requireStaffAccept,
         requireOwnAccept,
+        recordLeft,
+        recordJoined,
         askSummary,
         fileApart,
         addressText,

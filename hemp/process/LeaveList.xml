@@ -40,7 +40,8 @@ along with this software (see the LICENSE.md file). If not, see
         are on, and withdraw the consent for the address.</text></step>
     <step id="tff0q"><text>On STOP, withdraw the consent for text messages of the organization that owns the number,
         and block the number for it.</text></step>
-    <step id="tc2hm"><text>Record each withdrawal as a fact of its own, with where it came from.</text></step>
+    <step id="tc2hm"><text>Record each withdrawal as a fact of its own, with where it came from, also when they leave
+        the list signed in or are taken off it.</text></step>
     <step id="tq2lv"><text>Tell who left that they are unsubscribed, once, where the list has a message for it; the
         unsubscribe never waits for that message.</text></step>
     <step id="tnd5i"><text>Take back a withdrawal by the same link for a day; after that, a new consent is

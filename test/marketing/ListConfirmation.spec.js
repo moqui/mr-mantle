@@ -2,7 +2,8 @@
 // mantle.marketing.AudienceServices): people whom staff add are asked by the list's confirmation message and accept with its link, also
 // for a list that is offered nowhere; staff accept nobody there, one by one or by an import; nobody who withdrew or is suppressed is
 // written to; a list that cannot ask leaves them pending and says why; the messages of many wait for the ledger's job. The notices of
-// joining and leaving go out once for each change when the policy names a template. Nothing is sent: the queue is asserted, and the one
+// joining and leaving go out once for each change when the policy names a template. Who left by the lists' own service withdrew as well and
+// is asked no more; one confirmation answers every request that still waits. Nothing is sent: the queue is asserted, and the one
 // message attempted at once is captured. Standalone: a spec-local organization, users, site, lists, relay, profile and templates.
 // Run: ./moq test mr-mantle --spec ListConfirmation
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
@@ -15,7 +16,8 @@ const CLP = "mantle.marketing.contact.ContactListParty"
 const REQUEST = "mantle.marketing.contact.SubscriptionRequest"
 const POLICY = "mantle.marketing.contact.ContactListPolicy"
 const D = "mantle.party.MessageDelivery"
-const END = "mantle.marketing.ContactListServices.end#ContactListParty"
+const LISTS = "mantle.marketing.ContactListServices."
+const END = LISTS + "end#ContactListParty"
 const prefix = "MKCF"
 const org = prefix + "_ORG",
     site = prefix + "_SITE"
@@ -51,6 +53,11 @@ const leave = (key, name, fields = {}) =>
     system(() =>
         run(CONSENT + "unsubscribe#ContactListParty", {contactListId: list[key], partyId: id(name), confirmed: true, ...fields})
     )
+// the tokens of the links in the messages sent to a person, in the order they went out
+const linksTo = name =>
+    Array.from(capture.getMessages())
+        .filter(message => Array.from(message.toList || []).includes(addressOf(name)))
+        .map(message => /VerifySubscription\?token=([A-Za-z0-9_-]+)/.exec(String(message.body || ""))?.[1])
 const built = delivery => system(() => run(P + "build#VerificationDelivery", {deliveryId: delivery.messageDeliveryId}))
 
 function template(name, contentLocation) {
@@ -95,7 +102,9 @@ spec({
                 [org],
                 ["MARKETING_AUDIENCE_VIEW", "MARKETING_AUDIENCE_EDIT", "MARKETING_CONSENT_EDIT", "MARKETING_AUDIENCE_IMPORT"]
             )
-            ec.resource.script("component://mr-mantle/test/ServiceGrants.js").services(users.consent, [END], [])
+            ec.resource
+                .script("component://mr-mantle/test/ServiceGrants.js")
+                .services(users.consent, [END, LISTS + "join#ContactList", LISTS + "leave#ContactList"], [])
             make("mantle.public.PublicSite", {
                 siteId: site,
                 ownerPartyId: org,
@@ -160,7 +169,7 @@ spec({
                     unsubscribeNoticeEmailTemplateId: prefix + "_GOODBYE"
                 })
             staffAccept(list.bare)
-            for (const name of ["Ana", "Ben", "Cyd", "Dee", "Eve", "Fay", "Gus", "Hal"]) {
+            for (const name of ["Ana", "Ben", "Cyd", "Dee", "Eve", "Fay", "Gus", "Hal", "Ivy"]) {
                 make("mantle.party.Party", {partyId: id(name), partyTypeEnumId: "PtyPerson"})
                 make("mantle.party.Person", {partyId: id(name), firstName: name, lastName: "Confirmspec"})
                 make("mantle.party.contact.ContactMech", {
@@ -204,8 +213,7 @@ feature("a person whom staff add is asked at once and confirms by the link, on a
         capture.clear()
         const out = add("asks", ["Ana"])
         const delivery = asked("Ana")[0]
-        const message = Array.from(capture.getMessages()).find(found => Array.from(found.toList || []).includes(addressOf("Ana")))
-        const token = /VerifySubscription\?token=([A-Za-z0-9_-]+)/.exec(String(message?.body || ""))?.[1]
+        const token = linksTo("Ana")[0]
         const member = as(users.consent, L + "get#Member", {contactListId: list.asks, partyId: id("Ana")})
         const byStaff = add("asks", ["Ana"], {accept: true})
         const waiting = statusOf("asks", "Ana")
@@ -389,6 +397,49 @@ feature(
             Array.from(r.detail.templates)
                 .find(found => found.emailTypeEnumId == "CONT_UNSUB_NOT")
                 .problemText.includes("not a published")
+        }
+    }
+)
+
+feature(
+    "one confirmation answers the person's other requests of the list; who then leaves by the lists' own service is asked no more",
+    {
+        when() {
+            const requests = () =>
+                rows(REQUEST, {contactListId: list.asks, partyId: id("Ivy")})
+                    .map(request => request.statusId + ":" + (request.reasonCode || ""))
+                    .sort()
+            add("asks", ["Ivy"])
+            as(users.consent, L + "ask#Subscription", {contactListId: list.asks, partyId: id("Ivy")})
+            const waiting = requests()
+            settle()
+            const links = linksTo("Ivy")
+            system(() =>
+                run(P + "verify#Subscription", {input: {siteId: site, token: links[1], operationId: prefix + "confirm2"}})
+            )
+            const confirmed = requests()
+            // the message that came first still opens a page that says so
+            const other = system(() => run(P + "get#SubscriptionRequest", {input: {siteId: site, token: links[0]}})).result
+            const joined = statusOf("asks", "Ivy")
+            as(users.consent, END, {contactListId: list.asks, partyId: id("Ivy")})
+            const again = add("asks", ["Ivy"])
+            const count = asked("Ivy").length
+            // a colleague who leaves a list and joins it again by themselves is written to again
+            system(() => run("update#mantle.marketing.contact.ContactList", {contactListId: list.open, isPublic: "Y"}))
+            const own = action => as(users.consent, LISTS + action + "#ContactList", {contactListId: list.open}).refusal
+            const acts = [own("join"), own("leave"), own("join")]
+            const consents = rows("mantle.party.PartyConsent", {partyId: users.consent, contactListId: list.open})
+                .sort((a, b) => Number(a.partyConsentId) - Number(b.partyConsentId))
+                .map(consent => consent.statusId)
+            return {waiting, confirmed, other, joined, again, count, acts, consents}
+        },
+        then(r) {
+            r.waiting.join() == "SrsPending:,SrsPending:ALREADY_PENDING"
+            r.confirmed.join() == "SrsAccepted:,SrsAccepted:ALREADY_MEMBER"
+            r.other.state == "confirmed" && r.joined == "CLPT_ACCEPTED"
+            askCodes(r.again).join() == "pending:ASK_WITHDREW"
+            r.count == 2
+            r.acts.join("") == "" && r.consents.join() == "PconWithdrawn,PconGranted"
         }
     }
 )
