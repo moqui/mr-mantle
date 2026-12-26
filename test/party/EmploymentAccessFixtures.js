@@ -37,7 +37,7 @@
     const one = (entity, conditions) => ec.entity.find(entity).condition(conditions).disableAuthz().one()
     const steps = operationId =>
         rows("mantle.party.UserLifecycleOperationStep", {userLifecycleOperationId: operationId})
-            .sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
+            .sort((a, b) => Number(a.stepSeqId) - Number(b.stepSeqId))
             .map(
                 step =>
                     step.stepKind +
@@ -217,7 +217,9 @@
             .map(message => JSON.parse(message.messageJson))
             .filter(message => message.operationId === operationId)
             .map(message => message.actionText + " " + message.organizationName)
-    function setup() {
+    // the app's lookup of what a leaver owns: none, or a spec's own (test/service/mantle/leavertest)
+    function setup(leaverResourcesService = "") {
+        setConf("mantle@leaver-resources-service", leaverResourcesService)
         login("john.doe")
         ec.artifactExecution.disableAuthz()
         state.orgA = organization("A", title + " A")

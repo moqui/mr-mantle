@@ -2463,6 +2463,13 @@ function changeRow(row, approval, hrEdit = false, readsPay = false) {
                           .script("component://mr-mantle/service/mantle/party/Lifecycle.js")
                           .accessEndWaits(row.accessOperationId)
                     : "",
+            // and the kinds of what the person owns that waits for a new owner, never a thing's name
+            resourcesWaitText:
+                hrEdit && row.changeKindEnumId === "EckSeparation" && row.accessOperationId
+                    ? ec.resource
+                          .script("component://mr-mantle/service/mantle/party/Lifecycle.js")
+                          .resourcesWaiting(row.accessOperationId)
+                    : "",
             // P23: a pay change's new salary, to a payroll reader of the employer and the approver of its step alone
             isPayChange: row.changeKindEnumId === payKind,
             // the salary row read only for such a reader (EmploymentChangePay, K5)

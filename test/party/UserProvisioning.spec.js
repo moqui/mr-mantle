@@ -536,9 +536,7 @@ feature("two employers' separations close the account when the last takes effect
 })
 
 const withdraw = employmentChangeId =>
-    ec.transaction.runUseOrBegin(null, "Error withdrawing the separation", () =>
-        ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").withdrawAccessEnd(employmentChangeId, "Staying")
-    )
+    call("mantle.leavertest.LeaverTestServices.withdraw#AccessEnd", {employmentChangeId, reason: "Staying"})
 // the ends of the person's memberships of a group, in days from the time given
 const endsOf = (who, groupKey, now) =>
     rows("moqui.security.UserGroupMember", {userId: who.userId, userGroupId: prefix + groupKey})

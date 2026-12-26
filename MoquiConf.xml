@@ -55,6 +55,9 @@
         that it names (work/WorkCommits.js). A whole number, 0 for no limit. -->
     <!-- term-end-notice-days: how many days before a fixed-term employment ends its employer's HR editors and identity operators
         are told that the person's account closes then (party/Lifecycle.js scheduleTermEnds). A whole number, at least 1. -->
+    <!-- leaver-resources-service: the app's service that asks its owners of drives, calendars, schedules and the like what a person
+        who leaves owns (mantle.party.IdentityServices define#LeaverResources), for the steps of their separation. Empty, as it
+        ships, a separation lists nothing; mr-boss sets its own. -->
     <!-- record-files-per-user, record-bytes-per-user: the most files, and bytes in all, one user may have on records at once (the
         files they put on a task, an order, a request and the others, a customer's on their own requests too; a removed file is
         not counted, nor what the server makes, such as an issued invoice). forum-files-per-member, forum-bytes-per-member: the
@@ -79,7 +82,7 @@
             forum-drafts-per-member="50" forum-draft-days="90" forum-report-exports-per-day="20"
             forum-owner-invitations-per-day="2000" forum-archive-reads-per-day="20" forum-sender-sites="" allow-test-gateways="false"
             calendar-feed-max-bytes="2097152" rate-provider="" payment-approval-days="7"
-            payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14"
+            payment-not-done-days="30" work-commit-text-chars="20000" term-end-notice-days="14" leaver-resources-service=""
             record-files-per-user="0" record-bytes-per-user="0" forum-files-per-member="0" forum-bytes-per-member="0"
             request-form-min-seconds="0"/>
     <!-- the framework's CalDAV and CardDAV servers serve Mantle's calendars, tasks and contact books (mr-moqui docs/interfaces/Sync.md) -->
