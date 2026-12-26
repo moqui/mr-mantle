@@ -309,6 +309,8 @@ function capabilities(found, totals) {
         canDraftEdit: canEdit && draft && !posted,
         approvalRequired,
         canApprove: (draft || intercompany) && !approveRefusal,
+        // a draft its editor may not approve, sent to those who may (request#InvoiceApproval)
+        canRequestApproval: canEdit && found.receivable && approvalRequired && !!approveRefusal,
         // a bill sent for approval (an incoming one)
         canReceive: canEdit && record.statusId === "InvoiceIncoming" && !posted,
         intercompanyBill: intercompany,
@@ -707,6 +709,28 @@ function requireRevision(record, p) {
     else if (!p.sourceVersion || p.sourceVersion !== lib.fingerprint(record))
         denied("STALE_REVISION", "Review the current invoice before changing its state")
 }
+// request#InvoiceApproval: a draft of a customer's invoice or credit that needs an approver, sent to those who may approve it
+// (the InvoiceApproval notification). The draft stays as it is, and asked for again it replaces the notification before.
+const approvalNotices = (op, p) =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute(op, {topic: "InvoiceApproval", ...p})
+function requestApproval(p) {
+    const scope = lib.writeInvoice(p)
+    const {record, organizationPartyId} = scope
+    if (!scope.receivable) denied("RECEIVABLE_ONLY", "A supplier's bill is sent for approval on the bill")
+    if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "Only a draft is sent for approval")
+    requireRevision(record, p)
+    requireComplete(scope)
+    if (approvedNow(record) || !(bookNeedsApproval(record, scope) || creditNeedsApprover(scope)))
+        denied("APPROVAL_NOT_REQUIRED", "This invoice needs no approval: finalize it")
+    const {invoiceId, invoiceTotal, currencyUomId} = record
+    approvalNotices("clearNotices", {invoiceId})
+    return approvalNotices("notify", {
+        permission: "INVOICE_APPROVE",
+        organizationPartyId,
+        invoiceId,
+        message: {invoiceId, organizationPartyId, amount: String(invoiceTotal ?? 0), currencyUomId}
+    })
+}
 function changeState(p) {
     const action = p.action || stateActions[p.statusId]
     if (!transitions[action]) denied("STATE_ACTION_INVALID", "Choose an invoice action")
@@ -752,6 +776,7 @@ function changeState(p) {
         call("update#"+I,{invoiceId:record.invoiceId,statusId:"InvoiceFinalized",statusId_changeReason})
     books.change({invoiceId:record.invoiceId,organizationPartyId:scope.organizationPartyId,statusId:target,statusId_changeReason})
     if (action === "approve" || action === "finalize") requirePosting(scope)
+    if (scope.receivable && draftStatuses.includes(record.statusId)) approvalNotices("clearNotices", {invoiceId: record.invoiceId})
     if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
     // an approved bill's spending against its budget, after its posting: a purchase order's commitment becomes actual,
     // and a budget Stop refuses the approval unless an overrider gives budgetOverrideReason
@@ -1299,6 +1324,7 @@ const operations = {
     permissions,
     check,
     recordChange,
+    requestApproval,
     changeState,
     approveBill,
     approveByPayer,
