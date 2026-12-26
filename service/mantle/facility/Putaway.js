@@ -80,38 +80,75 @@ function enumText(enumId) {
 }
 
 // ===== capacity =====
+// What measure reads, each thing once: the units, the dimensions of the products together, a query for each thousand of them, and
+// the conversion between two units. A caller with many products makes one of these for all of them.
+function measureReads(productIds) {
+    const types = [...new Set(Object.values(dimensionTypes).flat())]
+    const ids = [...new Set(productIds)].filter(Boolean)
+    const units = new Map(),
+        conversions = new Map()
+    let dimensions = null
+    const read = () => {
+        dimensions = new Map()
+        for (let start = 0; start < ids.length; start += 1000)
+            for (const row of find("mantle.product.ProductUomDimension")
+                .condition("productId", "in", ids.slice(start, start + 1000))
+                .condition("uomDimensionTypeId", "in", types)
+                .condition("marketSegmentId", "is-null", null)
+                .orderBy("productUomDimensionId")
+                .list()) {
+                const key = row.productId + " " + row.uomDimensionTypeId
+                if (row.value != null && row.uomId && !dimensions.has(key)) dimensions.set(key, row)
+            }
+    }
+    return {
+        unit(uomId) {
+            if (!units.has(uomId)) units.set(uomId, one("moqui.basic.Uom", {uomId}))
+            return units.get(uomId)
+        },
+        dimension(productId, uomDimensionTypeId) {
+            if (!dimensions) read()
+            return dimensions.get(productId + " " + uomDimensionTypeId)
+        },
+        // a value in another unit by the conversion in effect, null when nothing relates the two (convert#Uom's steps)
+        convert(from, to, value) {
+            if (from === to) return dec(value)
+            const key = from + " " + to
+            if (!conversions.has(key))
+                conversions.set(key, call("org.moqui.impl.BasicServices.get#UomConversionFactor", {uomId: from, toUomId: to}))
+            const {uomConversionId, factor, offset, reverse} = conversions.get(key)
+            if (!uomConversionId) return null
+            try {
+                return reverse
+                    ? dec(value)
+                          .subtract(dec(offset))
+                          .divide(dec(factor ?? 1))
+                    : dec(value)
+                          .multiply(dec(factor ?? 1))
+                          .add(dec(offset))
+            } catch (error) {
+                // a factor of zero, or a number with more digits than a decimal holds
+                return null
+            }
+        }
+    }
+}
 // A product quantity in a capacity unit: {amount}, or {unmeasured: why} when the product has no measure in that unit.
-function measure(product, quantity, unitId) {
+function measure(product, quantity, unitId, reads = measureReads([product?.productId])) {
     const amount = dec(quantity)
     const productUnit = product?.amountUomId || null
     if (!unitId || (countUnits.includes(unitId) && (!productUnit || countUnits.includes(productUnit)))) return {amount}
     if (productUnit === unitId) return {amount}
-    const unit = one("moqui.basic.Uom", {uomId: unitId})
-    const convert = (from, value) => {
-        if (from === unitId) return dec(value)
-        try {
-            const out = call("org.moqui.impl.BasicServices.convert#Uom", {uomId: from, toUomId: unitId, amount: value})
-            return out.convertedAmount == null ? null : dec(out.convertedAmount)
-        } catch (error) {
-            return null
-        }
-    }
+    const unit = reads.unit(unitId)
     // the stock unit itself is of the capacity's kind (a product counted in kilograms on a shelf measured in pounds)
-    const stockUnit = productUnit ? one("moqui.basic.Uom", {uomId: productUnit}) : null
+    const stockUnit = productUnit ? reads.unit(productUnit) : null
     if (stockUnit && unit && stockUnit.uomTypeEnumId === unit.uomTypeEnumId) {
-        const converted = convert(productUnit, amount)
+        const converted = reads.convert(productUnit, unitId, amount)
         if (converted != null) return {amount: converted}
     }
     for (const uomDimensionTypeId of dimensionTypes[unit?.uomTypeEnumId] || []) {
-        const dimension = product
-            ? Array.from(
-                  find("mantle.product.ProductUomDimension", {productId: product.productId, uomDimensionTypeId})
-                      .condition("marketSegmentId", "is-null", null)
-                      .list()
-              ).find(row => row.value != null && row.uomId)
-            : null
-        if (!dimension) continue
-        const each = convert(dimension.uomId, dimension.value)
+        const dimension = product ? reads.dimension(product.productId, uomDimensionTypeId) : null
+        const each = dimension ? reads.convert(dimension.uomId, unitId, dimension.value) : null
         if (each != null) return {amount: each.multiply(amount)}
     }
     return {unmeasured: (product?.productName || product?.productId || "Stock") + " has no " + (unit?.description || unitId)}
@@ -820,6 +857,8 @@ const operations = {store, list, resolve, capacity}
     plan,
     fits,
     recheck,
+    measure,
+    measureReads,
     queueTypes,
     notStorageTypes
 })
