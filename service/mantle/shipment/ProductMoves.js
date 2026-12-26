@@ -11,13 +11,22 @@ const posting = ec.resource.script("component://mr-mantle/service/mantle/shipmen
 const {find, denied} = lib
 const {blank} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 
-// The container made at the location moved to, of a serial number no container has
+// The container a move makes at the location moved to, {newContainerId, containerMade}: of a serial number no container has, or
+// the one of that number there that no asset is in, as a move that moved nothing leaves it (containerMade false)
 function newContainer(p, facilityId) {
     const serialNumber = String(p.newContainerSerialNumber).trim()
     if (!blank(p.toContainerId)) denied("CONTAINER_CHOICE", "Move into a new container or into one there is, not both")
     if (blank(p.toLocationSeqId)) denied("DESTINATION_REQUIRED", "Choose the location to make the container at")
     const same = field => find("mantle.product.asset.Container", {[field]: serialNumber}).limit(1).one()
-    if (same("serialNumber") || same("containerId"))
+    const there = same("serialNumber") || same("containerId")
+    if (
+        there &&
+        there.facilityId === facilityId &&
+        there.locationSeqId === p.toLocationSeqId &&
+        !find("mantle.product.asset.Asset", {containerId: there.containerId}).limit(1).one()
+    )
+        return {newContainerId: there.containerId, containerMade: false}
+    if (there)
         denied("SERIAL_DUPLICATE", "A container has the serial number " + serialNumber + " already; scan it to move into it")
     const out = ec.service
         .sync()
@@ -30,7 +39,19 @@ function newContainer(p, facilityId) {
         })
         .throwOnError(true)
         .call()
-    return out.containerId
+    return {newContainerId: out.containerId, containerMade: true}
+}
+// A pool that fits the owner of none of the stock is refused before anything is made; one that fits some is each move's to refuse
+function requirePool(assetPoolId, ownerPartyIds) {
+    const {poolFor} = ec.resource.script("component://mr-mantle/service/mantle/product/AssetPools.js")
+    let refusal
+    for (const ownerPartyId of ownerPartyIds)
+        try {
+            return poolFor(assetPoolId, ownerPartyId)
+        } catch (error) {
+            refusal = error
+        }
+    throw refusal
 }
 
 function moveProduct(p) {
@@ -65,9 +86,11 @@ function moveProduct(p) {
         if (!blank(p.lotId)) query = query.condition("lotId", p.lotId)
         let left = quantity
         const plan = []
+        const stockOwners = new Set()
         for (const asset of Array.from(query.list())) {
             if (left.compare(0) <= 0) break
             const take = left.compare(asset.quantityOnHandTotal) < 0 ? left : toDecimal(asset.quantityOnHandTotal)
+            stockOwners.add(asset.ownerPartyId)
             // the planned source too: a retry after a partial failure moves from there or not at all (SOURCE_MOVED)
             plan.push({
                 assetId: asset.assetId,
@@ -78,12 +101,13 @@ function moveProduct(p) {
             left = left.subtract(take)
         }
         if (!plan.length) denied("NO_STOCK", "No stock of " + p.productId + " there to move")
+        if (!blank(p.toAssetPoolId)) requirePool(p.toAssetPoolId, stockOwners)
         planned = ec.transaction.runRequireNew(null, "Error keeping the move's plan", () =>
             posting.complete(begun.op, facility.ownerPartyId, null, null, {
                 resultCode: "PLANNED",
                 plan,
                 shortQuantity: String(left.toNumber()),
-                newContainerId: blank(p.newContainerSerialNumber) ? null : newContainer(p, facility.facilityId)
+                ...(blank(p.newContainerSerialNumber) ? {} : newContainer(p, facility.facilityId))
             })
         )
     }
@@ -109,6 +133,7 @@ function moveProduct(p) {
         plan,
         shortQuantity: planned.shortQuantity,
         newContainerId: planned.newContainerId || null,
+        containerMade: !!planned.containerMade,
         results: answer.results,
         movedCount: answer.okCount,
         failedCount: answer.failedCount,

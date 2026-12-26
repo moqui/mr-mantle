@@ -191,8 +191,10 @@ along with this software (see the LICENSE.md file). If not, see
             (RECORD_UNAVAILABLE), no quantity (QUANTITY_INVALID), no destination (DESTINATION_REQUIRED) and no stock there
             (NO_STOCK). An asset that cannot move is named with its reason in results. newContainerSerialNumber makes a
             container with that serial number at toLocationSeqId, once with the plan, and moves into it (refused with a
-            toContainerId, CONTAINER_CHOICE, and for a number a container has, SERIAL_DUPLICATE); toAssetPoolId puts what
-            moves in that pool, as move#Stock does.</description>
+            toContainerId, CONTAINER_CHOICE, and for a number a container has, SERIAL_DUPLICATE, unless that one is at
+            toLocationSeqId and no asset is in it, as after a move that moved nothing: it is used); toAssetPoolId puts what
+            moves in that pool, as move#Stock does, and is refused before anything is made when the stock is of none of the
+            pool's owner (POOL_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="facilityId" required="true"/>
@@ -211,7 +213,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
-            <parameter name="newContainerId"><description>The container made for the move.</description></parameter>
+            <parameter name="newContainerId"><description>The container of newContainerSerialNumber.</description></parameter>
+            <parameter name="containerMade" type="Boolean"><description>Whether it was made for this move.</description></parameter>
             <parameter name="plan" type="List"><description>Each assetId and its quantity</description></parameter>
             <parameter name="shortQuantity"><description>What the stock there did not cover</description></parameter>
             <parameter name="results" type="List"><description>Per asset: key (the assetId), ok, resultCode and result, or
