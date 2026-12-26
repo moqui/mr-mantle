@@ -90,6 +90,33 @@ along with this software (see the LICENSE.md file). If not, see
     <alias entity-alias="T" name="kindCode"/>
   </view-entity>
 
+  <!-- the appeals of posts, with the post's author and its state now -->
+  <view-entity entity-name="ForumPostAppeal" package="mantle.forum">
+    <member-entity entity-alias="R" entity-name="mantle.forum.ForumReviewItem"/>
+    <member-entity entity-alias="P" entity-name="mantle.forum.ForumPostState" join-from-alias="R">
+      <key-map field-name="targetRecordId" related="communicationEventId"/>
+    </member-entity>
+    <member-entity entity-alias="E" entity-name="mantle.party.communication.CommunicationEvent" join-from-alias="P">
+      <key-map field-name="communicationEventId"/>
+    </member-entity>
+    <alias entity-alias="R" name="forumReviewItemId"/>
+    <alias entity-alias="R" name="siteId"/>
+    <alias entity-alias="R" name="statusId"/>
+    <alias entity-alias="R" name="createdDate"/>
+    <alias entity-alias="R" name="decisionReason"/>
+    <alias entity-alias="R" name="linkedReviewId"/>
+    <alias entity-alias="R" name="reasonEnumId"/>
+    <alias entity-alias="R" name="targetRecordEntityName"/>
+    <alias entity-alias="P" name="communicationEventId"/>
+    <alias entity-alias="P" name="postStatusId" field="statusId"/>
+    <alias entity-alias="E" name="subject"/>
+    <alias entity-alias="E" name="fromPartyId"/>
+    <entity-condition>
+      <econdition entity-alias="R" field-name="reasonEnumId" value="FrrAppeal"/>
+      <econdition entity-alias="R" field-name="targetRecordEntityName" value="mantle.party.communication.CommunicationEvent"/>
+    </entity-condition>
+  </view-entity>
+
   <view-entity entity-name="ForumReceiptState" package="mantle.forum">
     <member-entity entity-alias="R" entity-name="mantle.party.communication.CommunicationEventParty"/>
     <member-entity entity-alias="P" entity-name="mantle.forum.ForumPostState" join-from-alias="R">

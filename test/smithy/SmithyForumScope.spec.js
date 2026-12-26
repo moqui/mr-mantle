@@ -4,10 +4,10 @@
 // (scopeContactListId) gives the scope's subtree only, and a topic of another category is Not Found in it; the category
 // is no wider than its group: a private group's is Not Found to a stranger and to a site moderator with no role through
 // every scoped read, and in no unscoped one, while a Guest of the group reads and posts; a narrowed group narrows its
-// category, and a widened group widens it; a topic of the repository's category or of a group above it becomes an issue
-// of the repository, by a Reporter, and stays linked to it, unless fewer read the topic than the issue; a silence its
-// Owner sets in a group's category refuses an issue in that group's repositories and not elsewhere; and a category of
-// the site is linked to a scope by the site's owners only, never opening it to more readers, and what was in the scope's
+// category, and a widened group widens it; an Owner grants the appeal of what an Owner refused, not of what staff did; a
+// topic of the repository's category or of a group above it becomes an issue of the repository, by a Reporter, and stays
+// linked to it, unless fewer read the topic than the issue; a silence its Owner sets in a group's category refuses an
+// issue in that group's repositories and not elsewhere; and a category of the site is linked to a scope by the site's owners only, never opening it to more readers, and what was in the scope's
 // own category moves to it.
 // Spec-local site, groups, db repositories and accounts. Regression suite: these are rules.
 // Run: ./moq test mr-mantle --spec SmithyForumScope
@@ -372,6 +372,46 @@ feature("an Owner removes and restores others' posts in the scope, not what staf
         restored == [null, null]
         ownDecision == "Conflict"
         staffDecision == null
+    }
+})
+
+feature("an Owner grants the appeal of what an Owner refused in the scope, a topic's post or an issue's comment, never of what staff refused", {
+    when() {
+        const theirs = topic("SFS_AUTHOR", ids.groupCategory, "SFS to appeal", "To appeal")
+        lib.settled(SITE, "SFS_AUTHOR")
+        const issue = lib.file("SFS_AUTHOR", SITE, ids.repositoryId, "SFS issue to appeal").rootCommEventId
+        const decide = (username, reviewId, decision) => {
+            const out = op(username, "decideReview", {reviewId, decision, reason: "Spec",
+                expectedRevision: Number(lib.row("mantle.forum.ForumReviewItem", {forumReviewItemId: reviewId}).revision)})
+            return out.kind ? out.message : out.state
+        }
+        /* A reply refused by one and appealed by its author: who removed it, what the Owner's and the staff's approval answer
+           and the post's state after them. */
+        const appeal = (root, by) => {
+            lib.settled(SITE, "SFS_AUTHOR")
+            const {postId} = op("SFS_AUTHOR", "publishPost", {rootCommEventId: root, body: "A reply", operationId: "sfs-" + ec.user.randomString(12)})
+            const {reviewId} = op("SFS_REPORTER", "flagPost", {postId, reason: "Rude", operationId: "sfs-" + ec.user.randomString(12)})
+            decide(by, reviewId, "rejected")
+            const post = () => lib.row("mantle.forum.ForumPostState", {communicationEventId: postId})
+            const removedBy = post().removedByCode
+            const appealed = op("SFS_AUTHOR", "appealReview", {reviewId, reason: "Look again", operationId: "sfs-" + ec.user.randomString(12)})
+            const owner = decide("SFS_OWNER", appealed.reviewId, "approved")
+            const afterOwner = post().statusId
+            const staff = owner === "approved" ? null : decide("SFS_MOD", appealed.reviewId, "approved")
+            return [removedBy, owner.includes("site's staff removed") ? "refused" : owner, afterOwner, staff, post().statusId]
+        }
+        return {
+            topicByOwner: appeal(theirs, "SFS_OWNER"),
+            topicByStaff: appeal(theirs, "SFS_MOD"),
+            issueByOwner: appeal(issue, "SFS_OWNER"),
+            issueByStaff: appeal(issue, "SFS_MOD")
+        }
+    },
+    then({topicByOwner, topicByStaff, issueByOwner, issueByStaff}) {
+        topicByOwner == ["scope", "approved", "FpsApproved", null, "FpsApproved"]
+        topicByStaff == ["staff", "refused", "FpsRejected", "approved", "FpsApproved"]
+        issueByOwner == ["scope", "approved", "FpsApproved", null, "FpsApproved"]
+        issueByStaff == ["staff", "refused", "FpsRejected", "approved", "FpsApproved"]
     }
 })
 
