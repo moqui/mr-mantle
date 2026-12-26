@@ -998,7 +998,7 @@ feature("a payroll editor adds and changes an employee's payroll bank account; o
 })
 
 // SEC-BOS-114: a payroll editor who is an employee changes no pay input of their own employment (structure, profile, benefits,
-// pay rate): SELF_APPROVAL, the same calls answered for another employee. SEC-BOS-116: a tax profile's values are stored encrypted.
+// pay rate, payroll bank account): SELF_APPROVAL, the same calls answered for another employee. SEC-BOS-116: a tax profile's values are stored encrypted.
 feature("a payroll editor changes no pay input of their own employment; a tax profile's values are stored encrypted", {
     when() {
         const self = person("SELFPAY")
@@ -1052,6 +1052,8 @@ feature("a payroll editor changes no pay input of their own employment; a tax pr
         const repairer = user("SELFREPAIR", ["PEOPLE_DIRECTORY_VIEW", "PAYROLL_VIEW", "PAYROLL_EDIT", "PAYROLL_REPAIR"], [orgA], repairParty)
         const ownSalary = code(run(repairer, SALARY, {partyRelationshipId: repairEmp, amount: "9000", currencyUomId: "USD",
             timePeriodTypeId: "PayrollMonth", fromDate: dayText(-10)}))
+        const bank = partyRelationshipId => code(run(editor, G + "store#PayrollBankAccount", {partyRelationshipId, bankName: "Spec Bank",
+            accountNumber: "44443333", routingNumber: "011000015"}))
         const otherProfile = profile(state.cyEmp)
         const stored = String(
             ec.entity.runSqlStatement(
@@ -1062,8 +1064,8 @@ feature("a payroll editor changes no pay input of their own employment; a tax pr
         )
         return {
             own: {profile: profile(selfEmp), assign: assign(selfEmp), rate: rate(self), end: endOwn, rateUpdate: updateOwnRate,
-                benefit: ownBenefit, salary: ownSalary},
-            other: {assign: assign(state.cyEmp), rate: rate(state.cy), profile: otherProfile},
+                benefit: ownBenefit, salary: ownSalary, bank: bank(selfEmp)},
+            other: {assign: assign(state.cyEmp), rate: rate(state.cy), profile: otherProfile, bank: bank(state.cyEmp)},
             stored,
             read: rows("mantle.humanres.payroll.PayrollTaxProfile", {partyRelationshipId: state.anaEmp})[0].profileValues
         }
@@ -1077,9 +1079,10 @@ feature("a payroll editor changes no pay input of their own employment; a tax pr
                 end: "SELF_APPROVAL",
                 rateUpdate: "SELF_APPROVAL",
                 benefit: "SELF_APPROVAL",
-                salary: "SELF_APPROVAL"
+                salary: "SELF_APPROVAL",
+                bank: "SELF_APPROVAL"
             }
-        other == {assign: ["ready"], rate: "", profile: ""}
+        other == {assign: ["ready"], rate: "", profile: "", bank: ""}
         stored.startsWith("v2:") && !stored.includes("NORTH")
         read.includes("NORTH")
     }
