@@ -736,7 +736,7 @@ function decide(p) {
     if (decision === "refuse") {
         // a refused revision leaves the order held for the buyer to change again; a placed order is rejected
         if (!revisionHold) call("mantle.order.OrderServices.reject#Order", {orderId: po.orderId})
-        // the rejection cancels the lines, a revision of a still placed order that asks again: withdrawn
+        // whatever is still asked about it is withdrawn
         approvals().clearNotices(approvals().orderSource(po))
     } else {
         const after = approvals().progress(source)

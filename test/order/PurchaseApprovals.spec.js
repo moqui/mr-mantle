@@ -432,7 +432,8 @@ feature(
                 noReason,
                 refused,
                 status: statusOf(orderId),
-                afterRefusal: waiting("PurchaseOrderApproval", orderId)
+                afterRefusal: waiting("PurchaseOrderApproval", orderId),
+                lastAsked: Number(messageOf("PurchaseOrderApproval", orderId).sourceRevision)
             }
         },
         then(r) {
@@ -445,6 +446,8 @@ feature(
             r.refused.error == ""
             r.status == "OrderRejected"
             r.afterRefusal.length == 0
+            // the rejection's own revision (its lines cancelled) asks nobody
+            r.lastAsked == r.revised
         }
     }
 )
