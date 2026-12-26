@@ -299,7 +299,7 @@ along with this software (see the LICENSE.md file). If not, see
         <in-parameters>
             <parameter name="eventRegistrationOfferId"/>
             <parameter name="workEffortId"/>
-            <parameter name="statusId"/>
+            <parameter name="statusId"><description>A state, or open: every state a cancellation ends</description></parameter>
             <parameter name="ticketTypeId"/>
             <parameter name="term"/>
             <parameter name="pageIndex" type="Integer"/>
@@ -549,6 +549,49 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="changed" from="out.changed"/>
             <set field="failed" from="out.failed"/>
         </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="find" noun="CalledOffRegistrations" allow-remote="false" read-only="true">
+        <description>The cancelled dates of an event with what is left of their registrations, by date (calledOffList: the offer, kind
+            and certain, how many are open, paid and for how much, and the refunds of those cancelled with it). kind is event (the event
+            or the whole series is cancelled), occurrence (this date alone) or ended (its series now ends before it: cancelled with
+            the dates that follow, or these became a series of their own, which the calendar does not tell apart, so certain is
+            false). MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="eventRegistrationOfferId"><description>In place of the event: any of its offers</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="workEffortId"/>
+            <parameter name="calledOffList" type="List"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('findCalledOff', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/RegisterForEvent -->
+    <service verb="cancel" noun="EventRegistrations" allow-remote="false" transaction-timeout="1800">
+        <description>The step after an event is cancelled in the calendar (cancel#EventOccurrence changes no registration): cancels
+            every open registration of its cancelled dates, or of one of them, each in a transaction of its own as any cancellation is
+            (its place, entry code, order, refund and message), and refunds what was paid in full, whatever the accepted terms give a
+            buyer who cancels, or the part named (an override recorded with the reason). A payment only authorized is released whole.
+            One that fails is named in failures and stays open while the others go on; run again it takes only what is open. An event
+            restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED).
+            MARKETING_EVENT_MANAGE in the event's organization.</description>
+        <in-parameters>
+            <parameter name="workEffortId" required="true"/>
+            <parameter name="eventRegistrationOfferId"><description>One date's offer; empty: every date that is cancelled for certain.
+                A date after the end of its series (ended) is taken only when it is named</description></parameter>
+            <parameter name="reason"/>
+            <parameter name="refundPercent"><description>The part of each paid place refunded; empty: 100</description></parameter>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="cancelledCount" type="Integer"/>
+            <parameter name="refundCount" type="Integer"/>
+            <parameter name="failedCount" type="Integer"/>
+            <parameter name="failures" type="List"><description>{registrationId, name, message}</description></parameter>
+            <parameter name="leftCount" type="Integer"><description>The registrations still open</description></parameter>
+            <parameter name="restored" type="Boolean"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').execute('cancelEvent', context))</script></actions>
     </service>
     <service verb="check" noun="RegistrationAccess" authenticate="anonymous-all" allow-remote="false" read-only="true">
         <description>Whether the user sees a registration and its files and Chatter (CommunicationServices' visibility of the

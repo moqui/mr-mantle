@@ -209,7 +209,7 @@ function runNotices(p) {
             )
             if (!schedules.length) continue
             const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
-            if (!workEffort || workEffort.statusId === "WeCancelled") continue
+            if (!workEffort || setup().isCalledOff(workEffort, offer)) continue
             const occurrence = setup().occurrenceOf(workEffort, ms(offer.occurrenceStart))
             const start = occurrence?.start ?? ms(offer.occurrenceStart)
             const end = occurrence?.end ?? ms(offer.occurrenceEnd)
@@ -334,7 +334,7 @@ function buildDelivery(p) {
     if (!offer || offer.organizationPartyId !== delivery.organizationPartyId)
         return {suppress: "The registration is not available"}
     const facts = eventFacts(offer)
-    if (facts.workEffort?.statusId === "WeCancelled" && kind !== "cancelled") return {suppress: "The event is cancelled"}
+    if (kind !== "cancelled" && setup().isCalledOff(facts.workEffort, offer)) return {suppress: "The event is cancelled"}
     const values = {title: facts.title, when: facts.when}
     const lines = []
     let subject, intro

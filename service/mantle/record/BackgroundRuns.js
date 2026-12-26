@@ -78,6 +78,38 @@ const kinds = {
         }),
         lost: "What it had done was kept: preview the merge again for the rest."
     },
+    EventCancellation: {
+        service: "mantle.work.EventRegistrationServices.cancel#EventRegistrations",
+        entity: "mantle.work.registration.RegistrationEvent",
+        field: "workEffortId",
+        title: "Registrations of a cancelled event",
+        check: p => script("work/EventRegistrationsCalledOff.js").execute("checkCancel", p),
+        told: out => ({
+            message: [
+                expand("${cancelled} registrations cancelled, ${refunds} refunds handed to Accounting", {
+                    cancelled: out.cancelledCount,
+                    refunds: out.refundCount
+                }),
+                out.restored
+                    ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
+                          left: out.leftCount
+                      })
+                    : null,
+                ...Array.from(out.failures || [])
+                    .slice(0, 20)
+                    .map(failure =>
+                        expand("Not cancelled: ${name} (${registration}): ${message}", {
+                            name: failure.name,
+                            registration: failure.registrationId,
+                            message: failure.message
+                        })
+                    ),
+                out.failedCount > 20 ? expand("and ${count} more not cancelled", {count: out.failedCount - 20}) : null
+            ],
+            problems: out.failedCount > 0 || !!out.restored
+        }),
+        lost: rowsKept
+    },
     ReviewCycle: {
         service: "mantle.humanres.ReviewServices.start#Cycle",
         entity: "mantle.humanres.ability.ReviewCycle",

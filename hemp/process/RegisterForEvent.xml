@@ -24,17 +24,21 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="designs" ref="story/HoldEvents#anz9y"/>
     <link type="designs" ref="story/HoldEvents#a6f1e"/>
     <link type="designs" ref="story/HoldEvents#aghbj"/>
+    <link type="designs" ref="story/HoldEvents#asp3s"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.publish#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.reserve#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.complete#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.start#RegistrationPayment"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.confirm#Registration"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.cancel#Registration"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.find#CalledOffRegistrations"/>
+    <link type="implements" artifact="service:mantle.work.EventRegistrationServices.cancel#EventRegistrations"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationHolds"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.offer#WaitlistPlaces"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.handle#RegistrationOrderStatus"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.invoice#RegistrationOrder"/>
     <link type="implements" artifact="service:mantle.work.EventRegistrationServices.run#RegistrationNotices"/>
+    <link type="code" file="service/mantle/work/EventRegistrationsCalledOff.js"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationOrderStatus"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/EventRegistration.secas.xml#EventRegistrationApprovedInvoice"/>
     <trigger>Someone asks for places at an event whose registration is open.</trigger>
@@ -53,6 +57,10 @@ along with this software (see the LICENSE.md file). If not, see
         with a hold of its own.</text></step>
     <step id="tt56m"><text>On a cancellation, free the place once, end its ticket, and pay back what the terms that
         were accepted say.</text></step>
+    <step id="tc4ev"><text>When the event itself is cancelled, change no registration by that alone: give and confirm
+        no place in it any more, and tell the events managers what is still open. When one of them asks, cancel
+        each open registration on its own and pay back what was paid in full, or the part they enter, whatever the
+        terms say.</text></step>
     <step id="t45r2"><text>Send the notices the organizer set, before the start, after the end or on a change, once
         for each registration.</text></step>
 </process-outline>

@@ -224,6 +224,31 @@ function upcomingOf(workEffort, zone) {
         label: zoneText(instance.start, zone)
     }))
 }
+// Whether the calendar called an offer's occurrence off, and how: "event" (the event, or the whole series, is cancelled), "occurrence"
+// (this date alone: taken out of the series' rule, or changed on its own and cancelled), "ended" (the series now ends before this
+// date: cancelled with the dates that follow, or these became a series of their own; the calendar keeps no trace of which, so a
+// person decides); null when it takes place, or is no occurrence for another reason (the event's repeat was changed).
+function calledOff(workEffort, offer) {
+    if (!workEffort) return null
+    if (workEffort.statusId === "WeCancelled") return "event"
+    const recurrence = recurrenceOf(workEffort.workEffortId)
+    const key = ms(offer.occurrenceStart)
+    if (!recurrence || key == null) return null
+    const keys = ec.resource.script("component://mr-mantle/service/mantle/work/RecurrenceKeys.js")
+    const allDay = keys.isAllDay(workEffort)
+    // the key as the rule's dates are written: its day, its wall clock in the series' zone, or its instant
+    const instant = new Date(key).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
+    const wall = zoneText(key, text(recurrence.timeZone) || String(ec.user.timeZone || "UTC"), "yyyyMMdd'T'HHmmss")
+    const day = allDay ? keys.keyDay(key).replace(/-/g, "") : wall.slice(0, 8)
+    if (String(recurrence.exdates || "").split(/[,\s]+/).some(value => [day, wall, instant].includes(value))) return "occurrence"
+    const changed = keys.changedAt(workEffort.workEffortId, key, allDay)
+    if (changed) return one(WORK_EFFORT, {workEffortId: changed.workEffortId})?.statusId === "WeCancelled" ? "occurrence" : null
+    const until = /(?:^|[:;])UNTIL=([0-9TZ]+)/i.exec(String(recurrence.rrule || ""))?.[1]
+    const last = !until ? null : until.length === 8 ? day : until.endsWith("Z") ? instant : wall
+    return last && until < last ? "ended" : null
+}
+// Called off for certain: such an occurrence sends no ticket or reminder and opens no door
+const isCalledOff = (workEffort, offer) => ["event", "occurrence"].includes(calledOff(workEffort, offer))
 const zoneOf = (workEffort, offer) =>
     text(offer?.timeZone) || text(recurrenceOf(workEffort.workEffortId)?.timeZone) || String(ec.user.timeZone || "UTC")
 
@@ -1333,6 +1358,11 @@ const operations = {
     SEAT_STATES,
     seatsTaken,
     occurrenceOf,
+    calledOff,
+    isCalledOff,
+    eventOf,
+    zoneOf,
+    zoneText,
     priceOf,
     gatewayOf,
     readinessOf,

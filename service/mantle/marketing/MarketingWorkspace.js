@@ -21,6 +21,7 @@ const routes = {
     adoption: "marketingAdoption",
     // P17: the events (Home's registrations card)
     events: "marketingEvents",
+    registrations: "marketingRegistrations",
     // P2
     campaigns: "marketingCampaigns",
     approvals: "marketingApprovals",
@@ -403,7 +404,7 @@ function upcoming(p) {
     return {rows, sources: answered.map(({rows, ...source}) => source), failedSources}
 }
 // Attention: the records awaiting adoption (P1, an administrator's: MARKETING_CONFIGURE), approvals awaiting a decision P2,
-// failed and uncertain deliveries P9.
+// failed and uncertain deliveries P9, the open registrations of cancelled events.
 const attentionSources = [
     {
         key: "adoption",
@@ -477,6 +478,32 @@ const attentionSources = [
                         : "",
                     action: uncertain ? "Reconcile" : "Retry",
                     route: routes.delivery
+                }))
+        })
+    },
+    // a cancelled event, or a cancelled date of a recurring one, whose registrations are still open, for its events managers: a count
+    // for each, never an attendee
+    {
+        key: "calledOff",
+        title: "Registrations of cancelled events",
+        admits: context => context.userScope.capabilities.eventManage,
+        run: context => ({
+            rows: ec.resource
+                .script("component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js")
+                .waiting(context.organizationPartyIds)
+                .slice(0, 50)
+                .map(found => ({
+                    recordKind: "event",
+                    recordId: found.workEffortId,
+                    recordParameter: "workEffortId",
+                    record: "Event " + found.title + " · " + lib.dateText(found.occurrenceStart),
+                    reason:
+                        found.kindText +
+                        ": " +
+                        found.openCount +
+                        (found.openCount === 1 ? " registration is still open" : " registrations are still open"),
+                    action: found.kind === "ended" ? "Review" : "Cancel its registrations",
+                    route: routes.registrations
                 }))
         })
     }

@@ -4,6 +4,14 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The registrations of a cancelled event (December 2026)
+
+`cancel#EventOccurrence` still changes no registration. A cancelled event, or a cancelled date of a recurring one, now gives and confirms no
+place: `complete#Registration`, `start#RegistrationPayment` and `confirm#Registration` are refused, its waitlist waits, and no ticket or
+reminder goes out. `cancel#EventRegistrations` cancels what is open and refunds it in full, for a holder of `MARKETING_EVENT_MANAGE`. After the
+upgrade, Marketing's Home and Today show the events cancelled before it that still have open registrations. `EventRegistration.eventCancelled`
+is new, and empty for those cancelled before.
+
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
