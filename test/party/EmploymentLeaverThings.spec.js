@@ -24,6 +24,7 @@ const {
     hireAt,
     runDueJob,
     fixedTerm,
+    setTerm,
     operationOf,
     toldOf
 } = ec.resource.script("component://mr-mantle/test/party/EmploymentAccessFixtures.js")({
@@ -34,6 +35,7 @@ const {
 const OWNERS = "mantle.leavertest.LeaverTestServices.find#LeaverResources"
 const T = "mantle.leavertest.LeaverTestServices."
 const waits = "What they own waits for a new owner: Calendars"
+const unread = "Not all of what they own could be looked up"
 let heir
 
 spec({
@@ -93,6 +95,13 @@ const handOn = (operationId, resourceName, username = state.operator.username) =
 const hrText = operationId =>
     ec.resource.script("component://mr-mantle/service/mantle/party/Lifecycle.js").resourcesWaiting(operationId)
 const ownerOf = calendarId => one("mantle.work.calendar.Calendar", {calendarId}).ownerPartyId
+// the operator runs the account's own steps, which wait for one
+function endAccount(operationId) {
+    for (const step of stepsOf(operationId).filter(step => step.providerKey === "identity" && step.statusId === "UlstWaiting"))
+        as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId: step.stepSeqId}, true)
+}
+// how often the operator was told of the operation with the text
+const toldOften = (operationId, actionText) => toldOf(operationId).filter(told => told.startsWith(actionText)).length
 const disable = (who, effectiveDate, calendars) =>
     as(
         state.operator.username,
@@ -128,11 +137,7 @@ feature(
             out.repeated =
                 as(state.hr.username, S + "request#AccessEnd", {employmentChangeId: who.changeId}).operationId === operationId
             const late = calendar(who, "Late")
-            // the operator runs the account's own steps, which wait for one
-            for (const step of stepsOf(operationId).filter(
-                step => step.providerKey === "identity" && step.statusId === "UlstWaiting"
-            ))
-                as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId: step.stepSeqId}, true)
+            endAccount(operationId)
             runDueJob([who], date)
             out.onDate = things(operationId)
             out.account = one("moqui.security.UserAccount", {userId: who.userId}).disabled
@@ -185,6 +190,7 @@ feature(
             const second = endAccess(leaves(who, state.orgA, date + 5 * day, "Y"), state.hr.username).operationId
             out.again = things(second)
             out.hr = hrText(second)
+            out.hrOfWithdrawn = hrText(first)
             // the first date changes nothing any more
             runDueJob([who], date)
             out.firstDate = [things(first), things(second)].join("|")
@@ -196,6 +202,8 @@ feature(
             out.hrBetween === ""
             out.again === "Kept:Waiting,pause:Scheduled"
             out.hr === waits
+            // said once, with the separation that stands
+            out.hrOfWithdrawn === ""
             out.firstDate === out.withdrawn + "|" + out.again
             out.stays
         }
@@ -214,6 +222,14 @@ feature(
             hireAt(back, state.orgA, ec.user.nowTimestamp)
             runDueJob([back])
             out.hiredAgain = things(backId)
+            // the new employment comes to nothing
+            for (const row of rows("mantle.party.PartyRelationship", {fromPartyId: back.partyId, thruDate: null}))
+                call("update#mantle.party.PartyRelationship", {
+                    partyRelationshipId: row.partyRelationshipId,
+                    thruDate: ec.user.nowTimestamp
+                })
+            runDueJob([back])
+            out.leftAgain = things(backId)
 
             const both = leaver("Both", nowMs() + 5 * day, "Y", [state.orgB])
             calendar(both, "Own")
@@ -229,6 +245,7 @@ feature(
         then(out) {
             out.left.startsWith("Own:Waiting")
             out.hiredAgain.startsWith("Own:Skipped")
+            out.leftAgain.startsWith("Own:Waiting")
             out.worksOn === "Of A:Waiting,pause:Scheduled"
             const all = out.leavesBoth.split(/[|,]/).filter(text => text.endsWith(":Waiting"))
             all.sort().join() === "Of A:Waiting,Of B:Waiting,Own:Waiting"
@@ -254,6 +271,75 @@ feature("a fixed term's end lists what the person owns on its date, not before, 
     }
 })
 
+feature(
+    "what waits after a fixed term's end stays on the list when a separation follows, when the end is corrected, and at the new end of a term extended late",
+    {
+        when() {
+            const out = {}
+            const yesterday = nowMs() - day
+            // the job sees the term after its end, so its account waits for the operator, who closes it
+            const ended = (name, closed = true) => {
+                const who = fixedTerm(name, yesterday)
+                calendar(who, name + " plans")
+                runDueJob([who])
+                if (closed) endAccount(operationOf(who))
+                return who
+            }
+            const separate = who => endAccess(leaves(who, state.orgA, yesterday, "Y"), state.hr.username).operationId
+            const statusOf = userLifecycleOperationId =>
+                one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId}).statusId.replace("Ulop", "")
+
+            const separated = ended("Closed")
+            const [term, separation] = [operationOf(separated), separate(separated)]
+            runDueJob([separated])
+            out.separated = [statusOf(term), things(term), things(separation)].join("|")
+            out.hr = hrText(separation)
+
+            // the account was still open: the separation closes it now
+            const open = ended("Open", false)
+            const [openTerm, openSeparation] = [operationOf(open), separate(open)]
+            runDueJob([open])
+            out.open = [statusOf(openTerm), things(openTerm), things(openSeparation)].join("|")
+
+            const corrected = ended("Corrected")
+            const correctedTerm = operationOf(corrected)
+            setTerm(corrected, yesterday + 3600000)
+            runDueJob([corrected])
+            out.corrected = [
+                statusOf(correctedTerm),
+                things(correctedTerm),
+                rows("mantle.party.UserLifecycleOperation", {
+                    userId: corrected.userId
+                }).length
+            ].join("|")
+
+            const extended = ended("Extended")
+            const extendedTerm = operationOf(extended)
+            const newEnd = nowMs() + 5 * day
+            setTerm(extended, newEnd)
+            runDueJob([extended])
+            out.extended = [statusOf(extendedTerm), things(extendedTerm)].join("|")
+            // nobody restored the account by then
+            runDueJob([extended], newEnd)
+            const next = rows("mantle.party.UserLifecycleOperation", {userId: extended.userId}).find(
+                row => row.userLifecycleOperationId !== extendedTerm
+            )
+            out.newEnd = things(next?.userLifecycleOperationId)
+            return out
+        },
+        then(out) {
+            out.separated.startsWith("Attention|Closed plans:Waiting")
+            out.separated.split("Closed plans").length === 2
+            out.hr === waits
+            out.open.startsWith("Withdrawn|Open plans:Skipped")
+            out.open.includes("|Open plans:Waiting")
+            out.corrected.startsWith("Attention|Corrected plans:Waiting") && out.corrected.endsWith("|1")
+            out.extended.startsWith("Withdrawn|Extended plans:Skipped")
+            out.newEnd.startsWith("Extended plans:Waiting")
+        }
+    }
+)
+
 feature("a separation recorded after its date lists what the person owns at once, and pauses once the access is ended", {
     when() {
         const who = leaver("Past", nowMs() - 10 * day, "Y")
@@ -263,10 +349,7 @@ feature("a separation recorded after its date lists what the person owns at once
             recorded: things(operationId),
             pausedEarly: one("mantle.work.calendar.Calendar", {calendarId: late}).description
         }
-        for (const step of stepsOf(operationId).filter(
-            step => step.providerKey === "identity" && step.statusId === "UlstWaiting"
-        ))
-            as(state.operator.username, S + "retry#LifecycleStep", {operationId, stepSeqId: step.stepSeqId}, true)
+        endAccount(operationId)
         out.ended = things(operationId)
         out.paused = one("mantle.work.calendar.Calendar", {calendarId: late}).description
         return out
@@ -335,9 +418,80 @@ feature("an owner that could not be asked is one failed step, which an operator 
     then(out) {
         out.recorded === "lookup:Failed"
         out.reason === "Could not be looked up: Calendars"
-        out.hr === ""
+        out.hr === unread
         out.retried === false && out.tries == 2
         out.nextDay === "Hidden so far:Waiting,lookup:Done,pause:Scheduled"
+    }
+})
+
+feature(
+    "the operators are told of what a later lookup finds, and of a lookup that fails once the date has come and at its last try",
+    {
+        when() {
+            const out = {}
+            const found = leaver("Broken", nowMs() + 5 * day, "Y")
+            calendar(found, "Found later")
+            // the whole lookup broke as the separation was recorded, with the access waiting for the operator
+            const foundId = withConf("mantle@leaver-resources-service", T + "find#NotThere", () =>
+                endAccess(found.changeId, state.hr.username)
+            ).operationId
+            out.broken = things(foundId)
+            runDueJob([found])
+            out.found = things(foundId)
+            out.foundTold = toldOften(foundId, "Things of a leaver to hand on")
+
+            const failing = leaver("Failing", nowMs() - day, "Y")
+            const failingId = withConf("mantle@leaver-resources-service", T + "find#Unanswered", () => {
+                const {operationId} = endAccess(failing.changeId, state.hr.username)
+                const told = () => toldOften(operationId, "What a leaver owns could not be looked up")
+                out.first = told()
+                runDueJob([failing])
+                out.second = told()
+                const lookup = stepsOf(operationId).find(step => step.stepKind === "lookup")
+                call("update#mantle.party.UserLifecycleOperationStep", {
+                    userLifecycleOperationId: operationId,
+                    stepSeqId: lookup.stepSeqId,
+                    attemptCount: 13
+                })
+                runDueJob([failing])
+                out.last = told()
+                runDueJob([failing])
+                out.after = told()
+                return operationId
+            })
+            out.tries = Number(stepsOf(failingId).find(step => step.stepKind === "lookup").attemptCount)
+            return out
+        },
+        then(out) {
+            out.broken === ""
+            out.found === "Found later:Waiting,pause:Scheduled"
+            out.foundTold === 1
+            out.first === 1 && out.second === 1
+            out.last === 2 && out.after === 2
+            out.tries === 14
+        }
+    }
+)
+
+feature("a thing stops waiting when its owner says it is no longer theirs, not when the owner is asked no more", {
+    when() {
+        const who = leaver("Asked", nowMs() + 5 * day, "Y")
+        const plans = calendar(who, "Asked plans")
+        const {operationId} = endAccess(who.changeId, state.hr.username)
+        const out = {}
+        withConf("mantle@leaver-resources-service", "", () => runDueJob([who]))
+        out.notAsked = things(operationId)
+        // handed on in Calendars, not in the operation
+        call("update#mantle.work.calendar.Calendar", {calendarId: plans, ownerPartyId: heir.partyId})
+        runDueJob([who])
+        out.handedOn = things(operationId)
+        out.reason = thing(operationId, "Asked plans").reason
+        return out
+    },
+    then(out) {
+        out.notAsked === "Asked plans:Waiting,pause:Scheduled"
+        out.handedOn === "Asked plans:Skipped,pause:Scheduled"
+        out.reason === "No longer theirs"
     }
 })
 

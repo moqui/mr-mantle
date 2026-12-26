@@ -758,8 +758,9 @@ along with this software (see the LICENSE.md file). If not, see
             whose step waiting the caller decides (a manager sees their report's transfer to approve it); each with its kind,
             dates, new terms as names, reason and, while it waits or once refused, its approval (state, who asked, the steps, the
             decisions, canDecide). An HR editor also reads of a separation that the account's access is still open and whom it
-            waits for (accessWaitsText), and which kinds of things the person owns wait for a new owner, by the kind's name
-            alone (resourcesWaitText). Never pay. Others get none.</description>
+            waits for (accessWaitsText), and with the last one from the employer that stands which kinds of things the person owns
+            wait for a new owner, by the kind's name alone, and that some of it could not be looked up (resourcesWaitText). Never
+            pay. Others get none.</description>
         <in-parameters>
             <parameter name="partyId" required="true"/>
             <parameter name="partyRelationshipId"/>
@@ -844,7 +845,8 @@ along with this software (see the LICENSE.md file). If not, see
             works for another organization then: the employer's HR editors and identity operators are told some days before
             (mantle@term-end-notice-days; closeDueAccounts, scheduleTermEnds). An administrator's account, and a term nobody was
             told of before its end, wait for an identity operator. What the person of a separation or term owns is looked up
-            on the date (IdentityServices.read#LeaverResources), and their schedules pause once the access is ended.</description>
+            on the date (IdentityServices.read#LeaverResources), what waits for a new owner is looked at each day for 90 days, and
+            their schedules pause once the access is ended.</description>
         <in-parameters>
             <parameter name="partyRelationshipIds" type="List"><description>Only the seats of these employments and the
                 accounts that close with their separations or terms; the decisions are routed for every employer</description></parameter>

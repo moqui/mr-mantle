@@ -29,6 +29,7 @@ along with this software (see the LICENSE.md file). If not, see
             if (!askUserId) return
             const owned = lib.inLogin(askUserId, () => Array.from(ec.service.sync()
                     .name('mantle.work.CalendarServices.find#OwnedCalendars').parameters({userId}).call().resourceList || []), () => [])
+            answeredList = [{participantKey: 'spec.calendars', resourceIdList: owned.map(row => row.resourceId)}]
             const step = {providerKey: 'spec.calendars', ownerApp: 'Spec', requiredPermission}
             if (owned.length) participantSteps.push({...step, title: 'Calendars paused', action: 'pause',
                 actionService: 'mantle.leavertest.LeaverTestServices.pause#Calendars'})
