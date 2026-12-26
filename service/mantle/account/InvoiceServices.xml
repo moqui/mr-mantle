@@ -5286,6 +5286,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceIdList" from="created.invoiceIdList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
     <service verb="request" noun="InvoiceApproval" allow-remote="false">
         <description>Send a draft of a customer's invoice or credit for approval: the InvoiceApproval notification goes to the
             organization's users who may approve it (INVOICE_APPROVE), and is marked read once the draft is approved, finalized or

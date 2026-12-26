@@ -19,6 +19,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="designs" ref="story/BillCustomers#a3omt"/>
     <link type="designs" ref="story/BillCustomers#ao3y7"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.change#InvoiceState"/>
+    <link type="implements" artifact="service:mantle.account.InvoiceServices.request#InvoiceApproval"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.send#Invoice"/>
     <link type="implements" artifact="service:mantle.account.InvoiceServices.store#InvoiceDueSchedule"/>
     <link type="implements" artifact="seca:component://mr-mantle/service/AccountingInvoice.secas.xml#InvoiceIssuedDueSchedule"/>
@@ -33,6 +34,8 @@ along with this software (see the LICENSE.md file). If not, see
         worked out.</text></step>
     <step id="taoqn"><text>If the organization asks for an approval, refuse it until someone who neither wrote nor
         changed it approved this version; the last approval finalizes it.</text></step>
+    <step id="tk4wd"><text>When its writer sends the draft for approval, tell those who may approve it; the message is
+        marked read once the draft is approved, finalized or cancelled.</text></step>
     <step id="tqfka"><text>Set it Finalized and post it; if the posting fails, nothing is changed.</text></step>
     <step id="tb6a6"><text>Write what is due on which day, with the discounts for early payment, from its settlement
         term; then apply the payments that were made for it.</text></step>
