@@ -2298,6 +2298,8 @@ function findDue(p) {
                     generation: planned.outcome,
                     generationText: planned.message,
                     openWorkEffortId: planned.openWorkEffortId || null,
+                    // made for the next due date, which is then not skipped (reconcile), and not for one before the terms changed
+                    openWorkForDue: !!planned.occurrence && planned.occurrence.obligationKey === due.obligationKey,
                     dueDate: due.trigger === "calendar" ? due.dueDate || null : null,
                     plannedDate: due.trigger === "calendar" ? due.plannedDate || null : null,
                     reasonText: due.state === "unknown" ? due.explanation[due.explanation.length - 1] || "" : "",

@@ -201,8 +201,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The due of the active plans of the user's maintenance scope (MAINTENANCE_VIEW), of an organization, a piece
             of equipment or a facility (with those inside it), as of asOfDate (now when empty) through thruDate (a calendar due
             after it is left out; a meter's is listed), of a state (due, overdue, upcoming, unknown, or attention: due, overdue and
-            unknown), overdue first, paged; each a plan's row with its due (get#MaintenanceDue's). A plan whose due cannot be read
-            is named in failures and the others are listed.</description>
+            unknown), overdue first, paged; each a plan's row with its due (get#MaintenanceDue's), what generation would do and
+            the work order still open (openWorkEffortId; openWorkForDue when it is for the next due date, which is then not
+            skipped). A plan whose due cannot be read is named in failures and the others are listed.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="assetId"/>
