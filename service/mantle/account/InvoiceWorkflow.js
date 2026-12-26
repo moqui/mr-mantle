@@ -670,13 +670,18 @@ function issue(scope, p, preference, action) {
         denied("APPROVAL_REQUIRED", "A finance approver must approve this version before it is finalized")
     return scope.receivable ? "InvoiceFinalized" : "InvoiceApproved"
 }
-function reopen(scope, p, preference, action) {
-    const record = scope.record
+// Why an invoice is neither taken back to a draft nor cancelled now, as its refusal's code and words: null where it may be.
+function reopenRefusal(record) {
     if (lib.totals(record).appliedPayments.compare(0) !== 0)
-        denied("INVOICE_APPLIED", "Unapply the invoice before changing its state")
-    if (isPosted(record.invoiceId)) denied("INVOICE_POSTED", "Correct a posted invoice with a linked credit")
+        return ["INVOICE_APPLIED", "Unapply the invoice before changing its state"]
+    if (isPosted(record.invoiceId)) return ["INVOICE_POSTED", "Correct a posted invoice with a linked credit"]
     if (!changeableStatuses.includes(record.statusId))
-        denied("STATE_TRANSITION_INVALID", "This invoice cannot be changed that way now")
+        return ["STATE_TRANSITION_INVALID", "This invoice cannot be changed that way now"]
+    return null
+}
+function reopen(scope, p, preference, action) {
+    const refused = reopenRefusal(scope.record)
+    if (refused) denied(...refused)
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     if (action === "cancel") return "InvoiceCancelled"
     return scope.receivable ? "InvoiceInProcess" : "InvoiceReceived"
@@ -1287,6 +1292,9 @@ const operations = {
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
     editable: p => draftStatuses.includes(p.statusId) && !livePosting(p.invoiceId),
+    // why the invoice (a row the caller has read) is neither taken back to a draft nor cancelled now, "" where it may be: for
+    // a page that shows it by a right of its own (a project's billing) and offers the two moves
+    reopenRefusal: record => reopenRefusal(record)?.[1] || "",
     organization,
     permissions,
     check,
