@@ -1315,6 +1315,12 @@ function openOccurrence(maintenanceScheduleId) {
         }) || null
     )
 }
+// The work order still open of a plan's occurrence, and whether it is for the next due date, which is then not skipped
+// (reconcile); one made before the terms changed may be for another.
+const openWorkOf = (open, due) => ({
+    openWorkEffortId: open?.workEffortId || null,
+    openWorkForDue: !!open && open.obligationKey === due?.obligationKey
+})
 // The obligation a due answers: a calendar's next uncovered due date, a meter's next threshold.
 function obligationOf(due, schedule, at) {
     if (due.trigger === "meter")
@@ -1821,7 +1827,8 @@ function reconcile(p) {
 
 // ===== find#MaintenanceOccurrences =====
 // A plan's obligations acted on, latest first (each with its due, state, work, completion and whether on time, the catch-up it was
-// coalesced into, the decision's reason and who), its missed due dates not yet acted on, and the work orders made for it.
+// coalesced into, the decision's reason and who), its missed due dates not yet acted on, the work order still open and whether it
+// is for the next of them, and the work orders made for it.
 function findOccurrences(p) {
     const userScope = readScope()
     const schedule = scheduleOf(userScope, p.maintenanceScheduleId)
@@ -1913,15 +1920,16 @@ function findOccurrences(p) {
         .filter(Boolean)
         .sort((a, b) => b.sortAt - a.sortAt)
         .slice(0, 200)
-    let missedList = []
+    let due = null
     try {
-        missedList = schedule.statusId === "MschActive" ? dueOf(schedule, nowMs()).missed || [] : []
+        due = schedule.statusId === "MschActive" ? dueOf(schedule, nowMs()) : null
     } catch (error) {
         ec.logger.error("Maintenance plan " + maintenanceScheduleId + " due: " + error.message)
     }
     return Object.assign(lib.pageList(list, p, "occurrenceList"), {
         workList,
-        missedList: missedList.map(row => ({obligationKey: row.obligationKey, dueText: row.dueText})),
+        missedList: (due?.missed || []).map(row => ({obligationKey: row.obligationKey, dueText: row.dueText})),
+        ...openWorkOf(openOccurrence(maintenanceScheduleId), due),
         canReconcile: writer && schedule.statusId === "MschActive"
     })
 }
@@ -2297,9 +2305,7 @@ function findDue(p) {
                     due,
                     generation: planned.outcome,
                     generationText: planned.message,
-                    openWorkEffortId: planned.openWorkEffortId || null,
-                    // made for the next due date, which is then not skipped (reconcile), and not for one before the terms changed
-                    openWorkForDue: !!planned.occurrence && planned.occurrence.obligationKey === due.obligationKey,
+                    ...openWorkOf(planned.occurrence, due),
                     dueDate: due.trigger === "calendar" ? due.dueDate || null : null,
                     plannedDate: due.trigger === "calendar" ? due.plannedDate || null : null,
                     reasonText: due.state === "unknown" ? due.explanation[due.explanation.length - 1] || "" : "",
