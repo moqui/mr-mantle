@@ -813,7 +813,7 @@ function itemRow(item, names) {
         outcomeText: outcomeTexts[item.outcomeCode] || item.outcomeCode,
         outcomeColor: outcomeColors[item.outcomeCode] || "grey-7",
         reasonCode: reason,
-        reasonText: reason ? reasonTexts[reason] || messages().askText(reason) || reason : "",
+        reasonText: reason ? reasonTexts[reason] || messages().askLine(reason) || reason : "",
         attemptCount: Number(item.attemptCount || 0)
     }
 }

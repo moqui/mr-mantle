@@ -582,7 +582,7 @@ function requestRow(row) {
         statusText: row.statusId ? one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId : "",
         statusColor: row.statusId === "SrsAccepted" ? "positive" : row.statusId === "SrsPending" ? "warning" : "grey-7",
         reasonCode: row.reasonCode || "",
-        askText: messages().askText(row.askCode),
+        askText: messages().askLine(row.askCode),
         askUntilText: row.askCode === "ASKED" && row.statusId === "SrsPending" ? lib.dateText(row.expireDate) : "",
         sourceText: enumText(row.sourceEnumId),
         evidenceDateText: lib.dateText(row.evidenceDate),

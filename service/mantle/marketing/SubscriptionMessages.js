@@ -46,10 +46,10 @@ const askTexts = {
     ASK_NO_MESSAGE: "The list has no published confirmation message: choose one in its subscription policy",
     ASK_NO_PROFILE: "The organization has no ready sending profile for transactional email",
     ASK_NO_SITE: "The organization has no published site with a page to confirm on",
-    ASK_SUPPRESSED: "Not asked: the address is suppressed",
-    ASK_WITHDREW: "Not asked: they left before, so only they can ask again",
+    ASK_SUPPRESSED: "Their address is suppressed",
+    ASK_WITHDREW: "They left before, so only they can come back",
     ASK_STANDING: "Asked already, and the link still works",
-    ASK_LIMIT: "Not asked: this address got its confirmation messages of today"
+    ASK_LIMIT: "Their address got its confirmation messages of today"
 }
 
 const {textOrNull: text, nowMillis: nowMs} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
@@ -57,6 +57,8 @@ const L = words => ec.l10n.localize(words)
 const esc = value =>
     String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c])
 const askText = code => (askTexts[code] ? L(askTexts[code]) : "")
+// the same on its own, as a request or an import's row says it
+const askLine = code => (askText(code) && !["ASKED", "ASK_STANDING"].includes(code) ? L("Not asked") + ". " : "") + askText(code)
 const addressOf = contactMechId =>
     contactMechId ? one("mantle.party.contact.ContactMech", {contactMechId})?.infoString || "" : ""
 const isSuppressed = (address, organizationPartyId) =>
@@ -447,6 +449,7 @@ const operations = {queueNotices, buildNotice}
     confirmationRequired,
     askState,
     askText,
+    askLine,
     noticeProblem,
     queueVerification,
     attemptVerification,
