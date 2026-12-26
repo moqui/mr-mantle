@@ -47,6 +47,12 @@
             <parameter name="routing" type="Map"/>
             <parameter name="operationRows" type="List"/>
             <parameter name="releasedOperationRows" type="List"/>
+            <parameter name="nextOperationRows" type="List"><description>The operations as the next release would have them:
+                all but the removed ones, in sequence, methodDraft Y where one is a draft</description></parameter>
+            <parameter name="placeAllowed" type="Boolean"><description>The caller may place and link the operations that are
+                drafts (store#RoutingOperation place and linkAction)</description></parameter>
+            <parameter name="placeHeldReason"><description>For one who may edit the routing: why they may not place or link
+                now (its release waits for approval, or asOfDate shows an earlier release)</description></parameter>
             <parameter name="releaseHistory" type="List"/>
             <parameter name="approvedRouting" type="Map"/>
             <parameter name="expectedRevision" type="String"/>
@@ -102,7 +108,24 @@
         </actions>
     </service>
     <service verb="store" noun="RoutingOperation" transaction="cache" allow-remote="false">
+        <description>Create or change an operation of a routing's draft, with a changeReason. A released operation becomes a
+            draft with it (its standards are staged) and the release stays as it was. A predecessor that would make the
+            operation wait for itself is refused.
+
+            As the lanes of a routing change it: place puts the operation in methodWorkCenterId (empty: none; not given: the one
+            it has) and after previousOperationId (empty: first), with a sequence number between its neighbors; linkAction adds
+            or removes the one predecessor predecessorWorkEffortId. previousOperationId or predecessorWorkEffortId alone asks for
+            one too: the first is a place, the second is refused without its linkAction. Both need expectedRevision and an
+            operation that is a draft, take nothing else of the operation, and are refused while the routing's release waits for
+            approval or asOfDate shows an earlier release. One that changes nothing writes nothing (changed false).</description>
         <implements service="mantle.work.RoutingServices.define#RoutingParameters"/>
+        <in-parameters>
+            <parameter name="place" type="Boolean"/>
+            <parameter name="previousOperationId"/>
+            <parameter name="linkAction"><description>add or remove</description></parameter>
+            <parameter name="predecessorWorkEffortId"/>
+        </in-parameters>
+        <out-parameters><parameter name="changed" type="Boolean"/></out-parameters>
         <actions>
             <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/work/Routings.js').execute('operation',context))</script>
         </actions>

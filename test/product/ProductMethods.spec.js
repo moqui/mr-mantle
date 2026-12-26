@@ -618,7 +618,9 @@ feature("routing dependency and resource changes retain dated evidence and canno
                     changeReason: "Dependency cycle draft"
                 })
             ),
+            // a draft written before the loop was refused at the save: the release still finds it
             refused = as("mth_approver", () => {
+                call("create#mantle.work.method.WorkEffortMethodPredecessor", {workEffortId: opId, predecessorWorkEffortId: opId})
                 const d = call(R + "get#RoutingDetail", {workEffortId: routeId})
                 return invoke(R + "release#RoutingDraft", {
                     workEffortId: routeId,
@@ -675,7 +677,7 @@ feature("routing dependency and resource changes retain dated evidence and canno
     },
     then({equipment, cycle, refused, approved, historical, before, previousId, currentId, stamps}) {
         equipment.error == ""
-        cycle.error == ""
+        cycle.error.includes("wait for itself")
         refused.error.includes("cycle")
         approved.error == ""
         historical.error == ""
