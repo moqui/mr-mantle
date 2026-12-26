@@ -628,7 +628,8 @@ function findOwnedApprovals(p) {
                 ? "Handed over by an operator of its employer"
                 : row.alternatePartyId === partyId && row.approverPartyId !== partyId
                   ? "Alternate"
-                  : "Approver"
+                  : "Approver",
+            organizationPartyId: row.organizationPartyId ?? null
         })
     }
     // the draft and open openings they are the recruiting owner of, handed to a new owner

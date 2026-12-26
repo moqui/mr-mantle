@@ -283,8 +283,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="OwnedCalendars" allow-remote="false">
         <description>What userId owns of calendars: the shared and resource calendars their party owns, and the calendars an
             organization owns that they alone manage (a direct CalpManage share and no other current manage share), each
-            {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note}; names only, never events.
-            The caller's own, or another user's with CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
+            {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note, organizationPartyId (the
+            organization that owns it, of such a one)}; names only, never events. The caller's own, or another user's with
+            CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
             does not work for is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
@@ -308,15 +309,16 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('permissionEnumId', 'CalpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                         .filter((other) => other.userId !== userId)
                 if (others.length) continue
-                const owned = userId !== ec.user.userId &&
+                const ofOrganization =
                         ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one() != null
-                if (owned && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                const organizationPartyId = ofOrganization ? row.ownerPartyId : null
+                if (ofOrganization && userId !== ec.user.userId && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
                     resourceList.push({resourceId: row.calendarId, resourceName: 'Calendar of another organization',
-                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization'})
+                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization', organizationPartyId})
                     continue
                 }
                 resourceList.push({resourceId: row.calendarId, resourceName: row.calendarName || row.calendarId, resourceKind: 'calendar',
-                    transferable: true, note: 'Only manager'})
+                    transferable: true, note: 'Only manager', organizationPartyId})
             }
         ]]></script></actions>
     </service>

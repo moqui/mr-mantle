@@ -1853,7 +1853,8 @@ function ownedOpenings(partyId) {
             (organizations[row.organizationPartyId] || row.organizationPartyId),
         resourceKind: "jobOpening",
         transferable: !elsewhere(row),
-        note: elsewhere(row) ? "Handed over by an operator of its employer" : "Recruiting owner"
+        note: elsewhere(row) ? "Handed over by an operator of its employer" : "Recruiting owner",
+        organizationPartyId: row.organizationPartyId ?? null
     }))
 }
 // An opening's recruiting owner handed from one person to another (the audit log keeps the change with its reason): with
