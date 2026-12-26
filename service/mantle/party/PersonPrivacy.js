@@ -29,7 +29,7 @@
 // too. It is asked of a script alone, never by a parameter.
 // searchLimits(matching, purposeField) keeps a find over parties and their contacts from finding a person by a contact the
 // caller is not shown, and shownMatches(partyId, matches) does it for the duplicates check (both described below).
-// hemp: mr-mantle:process/HireEmployee
+// hemp: mr-mantle:data-statement/ContactInformation#d3kpv
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find} = lib
 const {unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

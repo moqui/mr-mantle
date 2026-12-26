@@ -14,8 +14,8 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <!-- A stored message whose links were struck out once it was sent (service/mantle/party/MessageLinks.js) is not sent again as it is,
     whichever screen or service asks: mantle.party.MessageServices.resend#EmailMessage makes its links again first. -->
-<!-- hemp: mr-mantle:process/DeliverMessage -->
 <secas xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-eca.xsd">
+    <!-- hemp: mr-mantle:process/DeliverMessage -->
     <seca id="MessageLinksKept" service="org.moqui.mail.EmailServices.send#EmailMessage" when="pre-service">
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/MessageLinks.js').requireLinks(context)</script></actions>
     </seca>

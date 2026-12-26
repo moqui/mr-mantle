@@ -14,7 +14,7 @@ along with this software (see the LICENSE.md file). If not, see
 -->
 <entities xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-entity-definition.xsd">
-  <!-- hemp: mr-mantle:data-statement/Site#d94tg -->
+  <!-- hemp: mr-mantle:data-statement/Site#d94tg mr-mantle:data-statement/Site#d7own -->
   <entity entity-name="PublicSite" package="mantle.public">
     <field name="siteId" type="id" is-pk="true"/>
     <field name="ownerPartyId" type="id" enable-audit-log="update"><description>The organization whose site it is: its people with

@@ -332,7 +332,6 @@ along with this software (see the LICENSE.md file). If not, see
         <alias entity-alias="AST" name="astAssetId" field="assetId" default-select="false" is-pk="false"/>
     </view-entity>
 
-    <!-- hemp: mr-mantle:data-statement/AccountingSettings#dxuiq -->
     <view-entity entity-name="TimePeriodCloseRun" package="mantle.ledger.transaction">
         <description>A period with its close runs, or with none: whether it is closed and what its runs say, read by one
             statement, since a close commits both at once (PeriodClose.js periodState).</description>
