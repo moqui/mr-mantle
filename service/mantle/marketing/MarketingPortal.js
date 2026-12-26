@@ -20,7 +20,8 @@
 //   scanner's fetch changes nothing; verify#Subscription is a POST that accepts exactly the request's topics for its address
 //   (the person's own act, renewing a withdrawn purpose, F120), once: a replay answers the first result, and a withdrawal
 //   after the request is never undone by it (the request's evidence predates it). Every token lookup counts against the
-//   requester's limit.
+//   requester's limit. A person whom staff added confirms on the same page, with the same message (SubscriptionMessages.js), also for a
+//   list that is offered nowhere.
 // - The PASS Account Email preferences page's Marketing context (AccountHub.js asks preferencesContext and changeTopics): the
 //   sending organization's offered topics with the recipient's state; a topic turned on files a public request for the
 //   recipient's address (a verified account's own address is accepted at once, as a checkout's is).
@@ -47,25 +48,22 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const audiences = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAudiences.js").audience
 const apps = () => ec.resource.script("component://mr-mantle/service/mantle/public/PublicApps.js")
-const templates = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
-const profiles = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageSendingProfiles.js")
-const {find, one, rows, ms, call, uncheckedCall} = lib
+// the confirmation message, which people whom staff add get too
+const messages = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js")
+const {find, one, rows, ms, call} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
 const CLP = "mantle.marketing.contact.ContactListParty"
 const POLICY = "mantle.marketing.contact.ContactListPolicy"
 const REQUEST = "mantle.marketing.contact.SubscriptionRequest"
 const TOKEN = "mantle.marketing.contact.SubscriptionRequestToken"
-const SOURCE = "MdsrcSubscriptionVerify"
 const limits = {
     topics: 10,
     address: 254,
     name: 100,
-    requestDays: 7,
     clientRequests: 30,
     siteRequests: 1000,
     addressRequests: 5,
-    addressMails: 3,
     tokenLookups: 100,
     // P12: the SubmitForm page's limits and sizes
     formClient: 30,
@@ -109,21 +107,10 @@ const listOf = value =>
     value == null
         ? []
         : (typeof value === "string" ? value.split(",") : Array.from(value)).map(item => text(item)).filter(Boolean)
-const esc = value =>
-    String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c])
 
-// A limit's count (the framework's attempt buckets, as the sign-in limits): whether this one is still allowed.
-function allowed(key, limit, windowMillis) {
-    return !!ec.service
-        .sync()
-        .throwOnError(true)
-        .name("org.moqui.public.AccountServices.record#Attempt")
-        .parameters({input: {key, limit, windowMillis}})
-        .requireNewTransaction(true)
-        .call().result.allowed
-}
+const allowed = (key, limit, windowMillis) => messages().allowed(key, limit, windowMillis)
 const requester = () => ec.resource.script("component://framework/service/org/moqui/public/Account.js").requesterKey()
-const addressKey = address => ec.user.singleUseCodeHash("mkt-address:" + address)
+const addressKey = address => messages().addressKey(address)
 // A token lookup counts against the requester's limit first.
 function throttleLookup() {
     if (!allowed("mkt-token:" + requester(), limits.tokenLookups, MINUTES_10))
@@ -158,6 +145,20 @@ function offerOf(contactListId, siteId, organizationPartyId, withText = false) {
     const policy = audience.currentPolicy(list.contactListId)
     if (!policy || policy.siteId !== siteId || !audience.offerState(policy).offered) return null
     return {list, policy}
+}
+// An open email list of the organization, offered on a site or not, for a person whom staff added to it: {list, policy}, else null.
+function openListOf(contactListId, organizationPartyId) {
+    const list = contactListId ? one(LIST, {contactListId}) : null
+    const audience = audiences()
+    if (
+        !list ||
+        list.ownerPartyId !== organizationPartyId ||
+        !audience.listTypes.includes(list.contactListTypeEnumId) ||
+        (list.contactMechTypeEnumId || "CmtEmailAddress") !== "CmtEmailAddress" ||
+        audience.archived(list)
+    )
+        return null
+    return {list, policy: audience.currentPolicy(list.contactListId)}
 }
 // The lists offered on a site for its organization, by name (of email only, unless withText).
 function offersOf(siteId, organizationPartyId, withText = false) {
@@ -234,143 +235,6 @@ function newPersonOf(address, displayName) {
     return {partyId, contactMechId}
 }
 
-// ===== the verification message =====
-// The organization's sending profile for a verification: a ready email profile for transactional mail (purpose transactional, or
-// none set). A verification is transactional: a promotional profile never sends it (P7 review), so with none the request is kept,
-// nothing is sent, and the app's readiness names the missing profile.
-function profileFor(organizationPartyId) {
-    return (
-        Array.from(find("mantle.party.MessageSendingProfile", {organizationPartyId, channelEnumId: "MdcEmail"}).list())
-            .filter(
-                row =>
-                    (!row.purposeEnumId || row.purposeEnumId === "MtpTransactional") &&
-                    lib.active(row) &&
-                    profiles().readinessOf(row).ready
-            )
-            .sort((a, b) => String(a.messageSendingProfileId).localeCompare(String(b.messageSendingProfileId)))[0] || null
-    )
-}
-// The published confirmation template a policy names: its EmailTemplate's Comms template of the organization, in use, with a
-// published content. {template, content} or null.
-function confirmationOf(policy, organizationPartyId) {
-    const emailTemplateId = text(policy?.confirmEmailTemplateId)
-    if (!emailTemplateId) return null
-    const template = one("mantle.party.MessageTemplate", {emailTemplateId})
-    if (!template || template.organizationPartyId !== organizationPartyId || template.channelEnumId !== "MdcEmail") return null
-    if (template.thruDate != null && ms(template.thruDate) <= nowMs()) return null
-    const content = templates().currentOf(templates().contentsOf(template.messageTemplateId))
-    return content ? {template, content} : null
-}
-// Queue a public request's verification message (a transactional delivery of the ledger): the deliveryId, or null when the
-// organization has no ready transactional profile or the topics' policies no published confirmation. Its attempt runs on a
-// service worker once the request commits (attempt#VerificationDelivery), never inside the request (P7 review): a request that
-// sends and one that does not (a member already, a refusal, the mail limit) take the same time to answer.
-function queueVerification(group, rowsOfGroup, organizationPartyId, address) {
-    const profile = profileFor(organizationPartyId)
-    const confirmation = rowsOfGroup
-        .map(row => confirmationOf(audiences().currentPolicy(row.contactListId), organizationPartyId))
-        .find(Boolean)
-    if (!profile || !confirmation) {
-        ec.logger.warn(
-            "Subscription request " +
-                group +
-                ": no verification sent, the organization " +
-                organizationPartyId +
-                " has " +
-                (!profile ? "no ready transactional sending profile" : "no published confirmation template on the topics")
-        )
-        return null
-    }
-    const queued = call("mantle.party.MessageServices.queue#Delivery", {
-        eventKey: "mkt-verify:" + group,
-        sourceEnumId: SOURCE,
-        recipientPartyId: rowsOfGroup[0].partyId,
-        toAddress: address,
-        channelEnumId: "MdcEmail",
-        templateKey: confirmation.template.emailTemplateId,
-        siteId: rowsOfGroup[0].siteId || null,
-        organizationPartyId,
-        sendingProfileId: profile.messageSendingProfileId,
-        transactional: true
-    })
-    if (queued.deliveryId && queued.created)
-        ec.service
-            .special()
-            .name("mantle.marketing.MarketingPortalServices.attempt#VerificationDelivery")
-            .parameters({deliveryId: queued.deliveryId})
-            .registerOnCommit()
-    return queued.deliveryId || null
-}
-// attempt#VerificationDelivery (after a request commits, on a service worker): one attempt of a verification delivery; a later
-// one is the ledger's job (run#Deliveries). Any other delivery is left alone.
-function attemptVerification(p) {
-    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: text(p.deliveryId)})
-    if (!delivery || delivery.sourceEnumId !== SOURCE) return {}
-    ec.message.pushErrors()
-    try {
-        ec.service
-            .sync()
-            .name("mantle.party.MessageServices.attempt#Delivery")
-            .parameters({deliveryId: delivery.messageDeliveryId})
-            .disableAuthz()
-            .requireNewTransaction(true)
-            .call()
-        if (ec.message.hasError())
-            ec.logger.error("Verification delivery " + delivery.messageDeliveryId + " attempt failed: " + ec.message.getErrorsString())
-    } finally {
-        ec.message.clearErrors()
-        ec.message.popErrors()
-    }
-    return {}
-}
-// build#VerificationDelivery (the ledger's source, before each attempt): the confirmation template's content (its declared
-// variables' fallbacks and the topics' names; nothing the visitor typed), with the confirmation link this attempt makes; a
-// request decided or expired is suppressed.
-function buildVerification(p) {
-    const delivery = one("mantle.party.MessageDelivery", {messageDeliveryId: text(p.deliveryId)})
-    const group = delivery ? String(delivery.eventKey || "").replace(/^mkt-verify:/, "") : null
-    const rowsOfGroup = group ? rows(REQUEST, {requestGroupId: group}) : []
-    if (!rowsOfGroup.length) return {suppress: "The subscription request is gone"}
-    const first = rowsOfGroup[0]
-    if (first.expireDate != null && ms(first.expireDate) <= nowMs()) return {suppress: "The subscription request expired"}
-    if (!rowsOfGroup.some(row => row.statusId === "SrsPending")) return {suppress: "The subscription request is decided"}
-    const template = one("mantle.party.MessageTemplate", {emailTemplateId: delivery.templateKey})
-    const content = template ? templates().currentOf(templates().contentsOf(template.messageTemplateId)) : null
-    if (!template || template.organizationPartyId !== delivery.organizationPartyId || !content)
-        return {suppress: "The confirmation template is not published"}
-    const names = rowsOfGroup
-        .filter(row => row.statusId === "SrsPending")
-        .map(row => one(LIST, {contactListId: row.contactListId})?.contactListName || row.contactListId)
-    const rendered = templates().render(content, {listName: names.join(", ")})
-    const token = ec.user.randomString(40).replace(/[^A-Za-z0-9_-]/g, "")
-    // of the request being delivered, whoever's call this is
-    uncheckedCall("create#" + TOKEN, {
-        tokenHash: ec.user.singleUseCodeHash(token),
-        requestGroupId: group,
-        createdDate: ec.user.nowTimestamp,
-        thruDate: first.expireDate || null
-    })
-    const url = apps().pageUrl(first.siteId, "marketing", "/VerifySubscription?token=" + encodeURIComponent(token))
-    if (!url) return {suppress: "The site has no Marketing page to confirm on"}
-    const body =
-        (rendered.body || "") +
-        '<p><a href="' +
-        esc(url) +
-        '">' +
-        esc(L("Confirm my subscription")) +
-        "</a></p><p><small>" +
-        esc(L("The link opens a page where you confirm; opening it alone changes nothing.")) +
-        "</small></p>"
-    const bodyText =
-        (rendered.bodyText || StringUtilities.stripTags(String(rendered.body || ""))).trim() +
-        "\n\n" +
-        L("Confirm my subscription") +
-        ": " +
-        url +
-        "\n"
-    return {bodyParameters: {}, subject: rendered.subject || L("Please confirm your subscription"), body, bodyText}
-}
-
 // ===== get#Publication =====
 // getPublication: the site's offered topics (or the one named), with the consent wording each shows.
 function getPublication(p) {
@@ -388,7 +252,7 @@ function getPublication(p) {
 // (unless the address's message limit is reached). Internal to this module.
 function fileGroup({siteId, organizationPartyId, offers, subscriber, address, requestKey, evidenceText, sourceEnumId}) {
     const audience = audiences()
-    const expireDate = new Date(nowMs() + limits.requestDays * DAY)
+    const expireDate = new Date(nowMs() + messages().limits.requestDays * DAY)
     let group = null
     const outcomes = []
     for (const {list, policy} of offers) {
@@ -416,8 +280,8 @@ function fileGroup({siteId, organizationPartyId, offers, subscriber, address, re
         }
     }
     const waiting = group ? rows(REQUEST, {requestGroupId: group}).filter(row => row.statusId === "SrsPending") : []
-    if (waiting.length && allowed("mkt-mail:" + addressKey(address), limits.addressMails, DAY)) {
-        const deliveryId = queueVerification(group, waiting, organizationPartyId, address)
+    if (waiting.length && messages().mailAllowed(address)) {
+        const deliveryId = messages().queueVerification(group, waiting, organizationPartyId, address)
         if (deliveryId)
             for (const row of waiting)
                 call("update#" + REQUEST, {subscriptionRequestId: row.subscriptionRequestId, verificationDeliveryId: deliveryId})
@@ -531,7 +395,10 @@ function verifySubscription(p) {
     const audience = audiences()
     for (const row of current.filter(item => item.statusId === "SrsPending")) {
         const list = one(LIST, {contactListId: row.contactListId})
-        const offer = offerOf(row.contactListId, p.siteId, organizationPartyId)
+        const offer =
+            row.requestKindEnumId === "SrkPublic"
+                ? offerOf(row.contactListId, p.siteId, organizationPartyId)
+                : openListOf(row.contactListId, organizationPartyId)
         // a topic no longer offered is refused, the others go on
         if (!offer) {
             call("update#" + REQUEST, {
@@ -1377,11 +1244,11 @@ function appReadiness(p) {
                             livePagesOf(p.siteId) > 0 ||
                             registrations().liveOffersOf(p.siteId, p.targetId) > 0))
             },
-            {name: "transactional sending profile", ready: organization && !!profileFor(p.targetId)},
+            {name: "transactional sending profile", ready: organization && !!messages().profileFor(p.targetId)},
             {
                 name: "confirmation template",
                 // P12: each offered list's (a site offering only forms needs none)
-                ready: organization && offers.every(offer => !!confirmationOf(offer.policy, p.targetId))
+                ready: organization && offers.every(offer => !!messages().confirmationOf(offer.policy, p.targetId))
             },
             {name: "canonical host", ready: !!apps().pageUrl(p.siteId, p.app || "marketing", "/")}
         ]
@@ -1507,8 +1374,8 @@ const operations = {
     getSubscriptionRequest,
     verifySubscription,
     appReadiness,
-    buildVerification,
-    attemptVerification,
+    buildVerification: p => messages().buildVerification(p),
+    attemptVerification: p => messages().attemptVerification(p),
     fileCheckout,
     getForm,
     submitForm,

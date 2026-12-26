@@ -12,6 +12,23 @@ reminder goes out. `cancel#EventRegistrations` cancels what is open and refunds 
 upgrade, Marketing's Home and Today show the events cancelled before it that still have open registrations. `EventRegistration.eventCancelled`
 is new, and empty for those cancelled before.
 
+## Who confirms for a mailing list, and its two notices (December 2026)
+
+Three settings of a list's subscription policy (`ContactListPolicy`) did nothing for the people whom staff add. Now they do:
+
+- `confirmationRequired`, where no value and a list with no policy count as on: staff accept nobody. `request#Subscriptions`, `preview#AudienceImport`,
+  `apply#AudienceImport`, `merge#Lists`, `subscribe#ContactListParty` and `add#ContactListParty` are refused with `CONFIRMATION_REQUIRED` for another person.
+  Set it to N on each list for which staff, or an integration of yours, accept with evidence. Who is accepted already stays so.
+- `confirmEmailTemplateId`: the people whom staff add to such a list get this message, with a link that works for seven days. Without it, or without a
+  ready sending profile for transactional email or a published site with the Marketing app, they wait and get nothing, and the list says why. Who waited
+  before the upgrade is not asked by it: a marketer asks one with `ask#Subscription`, or adds them again.
+- `noticeEmailTemplateId` and `unsubscribeNoticeEmailTemplateId`: a template chosen before the upgrade is sent from now on, to who joins and to who
+  leaves. Clear it where that is not wanted.
+
+The messages of an import, a merge or any request for more than one person wait for the job `run_MessageDeliveries`: 200 messages a run, every two
+minutes, within the hourly limit and quiet hours of the sending profile. Load the seed data for the new source
+`MdsrcSubscriptionNotice`. `SubscriptionRequest.askCode` is new, and empty for the requests before.
+
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that

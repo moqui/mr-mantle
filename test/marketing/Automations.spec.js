@@ -202,6 +202,7 @@ spec({
                 contactMechTypeEnumId: "CmtEmailAddress",
                 ownerPartyId: orgA
             })
+            lib.staffAccept(topic)
             for (const name of ["Ann", "Kim", "Lee", "Mia", "Nia"]) person(name, true)
             for (const name of ["Hal", "Ivy", "Jon"]) person(name, false)
             // Kim meets the goal: an explicit segment of Kim alone

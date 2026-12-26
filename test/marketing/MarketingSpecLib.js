@@ -80,6 +80,10 @@ function as(username, name, parameters = {}) {
         signIn(OPERATOR)
     }
 }
+// A policy by which staff accept the list's requests with evidence; without one each person confirms and staff accept nobody. Its id.
+const staffAccept = (contactListId, fields = {}) =>
+    make("mantle.marketing.contact.ContactListPolicy", {contactListId, confirmationRequired: "N", fromDate: 0, ...fields})
+        .contactListPolicyId
 const C = "mantle.marketing.CampaignServices."
 // The campaign's revision for a write (its lastUpdatedStamp in millis) and its approval revision.
 const revisionOf = marketingCampaignId => {
@@ -111,4 +115,4 @@ function campaign(username, organizationPartyId, fields = {}) {
     return out.marketingCampaignId
 }
 
-;({OPERATOR, signIn, run, make, row, rows, system, organization, user, as, C, revisionOf, campaign})
+;({OPERATOR, signIn, run, make, row, rows, system, organization, user, as, staffAccept, C, revisionOf, campaign})

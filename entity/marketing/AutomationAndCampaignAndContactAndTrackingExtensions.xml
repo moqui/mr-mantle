@@ -188,11 +188,11 @@ along with this software (see the LICENSE.md file). If not, see
         its confirmation link expires, when it was confirmed and its verification delivery. The link's token is never kept: each
         verification message makes its own (SubscriptionRequestToken, its digest only). -->
     <extend-entity entity-name="SubscriptionRequest" package="mantle.marketing.contact">
-        <field name="siteId" type="id"><description>The PASS site of a public request</description></field>
+        <field name="siteId" type="id"><description>The PASS site a request is confirmed on</description></field>
         <field name="requestGroupId" type="id"><description>The public request this row is a topic of (its first row's id)</description></field>
         <field name="requestKey" type="text-medium"><description>A digest of the site, the address and PASS's request key: a repeat
             answers the first request. The topics of one request share it, a row each, so it is unique by topic</description></field>
-        <field name="expireDate" type="date-time"><description>A public request is confirmed only before this</description></field>
+        <field name="expireDate" type="date-time"><description>A request is confirmed by its link only before this</description></field>
         <field name="verifiedDate" type="date-time"><description>When the recipient confirmed it</description></field>
         <field name="verificationDeliveryId" type="id"><description>The ledger delivery of its verification message</description></field>
         <relationship type="one" title="PublicSite" related="mantle.public.PublicSite">

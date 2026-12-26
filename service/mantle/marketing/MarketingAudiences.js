@@ -15,11 +15,17 @@
 //   the list (or of the purpose, for every organization or the list's) is refused (WITHDRAWN), so a retry of an old request never
 //   regrants; a withdrawal of the purpose is never undone by staff (an acceptance is refused CONSENT_WITHDRAWN: only the person's
 //   own confirmation renews it). A suppressed address may be requested and accepted, and stays suppressed: the request says so.
+// - Who confirms is the list's to say (ContactListPolicy.confirmationRequired; empty, or no policy, counts as on). With it on, staff accept
+//   nobody, by any way (CONFIRMATION_REQUIRED): a person whom they add is asked by the list's confirmation message and accepts with its
+//   link, on the page or signed in; one who cannot be asked stays pending (SubscriptionMessages.js; SubscriptionRequest.askCode). With it
+//   off, staff accept with evidence and nobody is asked. Who is accepted already stays so.
+// - Who joins or leaves is told by the notice the policy names, if any, once for each change (SubscriptionMessages.js).
 // - Each item of a batch is its own: a refusal is that item's result, recorded as a refused request, and the others go on.
 // hemp: mr-mantle:process/JoinList
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
+const messages = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js")
 const {find, one, oneWith, rows, denied, call, uncheckedCall} = lib
 
 const LIST = "mantle.marketing.contact.ContactList"
@@ -342,7 +348,10 @@ function getList(p) {
         for (const [emailTypeEnumId, field] of Object.entries(templateFields)) {
             const emailTemplateId = row[field]
             if (!emailTemplateId) continue
+            const kind = {CONT_SUB_NOT: "joined", CONT_UNSUB_NOT: "left"}[emailTypeEnumId]
             templates.push({
+                // what keeps a notice in effect from being sent, in words
+                problemText: kind && row === policy ? messages().noticeProblem(kind, list, policy) : "",
                 contactListPolicyId: row.contactListPolicyId,
                 revision: lib.ms(row.lastUpdatedStamp),
                 emailTypeEnumId,
@@ -370,6 +379,7 @@ function getList(p) {
                   evidenceText: policy.evidenceText || "",
                   confirmEmailTemplateId: policy.confirmEmailTemplateId || null,
                   noticeEmailTemplateId: policy.noticeEmailTemplateId || null,
+                  unsubscribeNoticeEmailTemplateId: policy.unsubscribeNoticeEmailTemplateId || null,
                   wikiPageCategoryId: policy.wikiPageCategoryId || null,
                   publicSiteId: policy.siteId || null,
                   offerFromDate: policy.offerFromDate || null,
@@ -378,6 +388,8 @@ function getList(p) {
                   revision: lib.ms(policy.lastUpdatedStamp)
               }
             : null,
+        // whether the people whom staff add are asked to confirm, and what keeps the list from asking
+        asking: messages().askState(list, policy),
         // P7: the sites a public offer may name
         siteOptions: offerSites(list.ownerPartyId),
         policyHistory,
@@ -387,7 +399,7 @@ function getList(p) {
             canEdit: editable,
             canArchive: !!caps.audienceEdit && !archived(list),
             canRequest: editable,
-            canAccept: editable && !!caps.consentEdit,
+            canAccept: editable && !!caps.consentEdit && !messages().confirmationRequired(policy),
             canWithdraw: !!caps.consentEdit
         }
     }
@@ -570,6 +582,8 @@ function requestRow(row) {
         statusText: row.statusId ? one("moqui.basic.StatusItem", {statusId: row.statusId})?.description || row.statusId : "",
         statusColor: row.statusId === "SrsAccepted" ? "positive" : row.statusId === "SrsPending" ? "warning" : "grey-7",
         reasonCode: row.reasonCode || "",
+        askText: messages().askText(row.askCode),
+        askUntilText: row.askCode === "ASKED" && row.statusId === "SrsPending" ? lib.dateText(row.expireDate) : "",
         sourceText: enumText(row.sourceEnumId),
         evidenceDateText: lib.dateText(row.evidenceDate),
         evidenceText: row.evidenceText || "",
@@ -596,6 +610,9 @@ function getMember(p) {
     })
     const caps = userScope.capabilities
     const isCurrent = lib.active(current)
+    const policy = currentPolicy(list.contactListId)
+    const waits = isCurrent && current.statusId === "CLPT_PENDING" && !archived(list)
+    const asking = messages().askState(list, policy)
     return {
         member: Object.assign(memberRow(current, list, names), {
             addressText: address,
@@ -603,7 +620,8 @@ function getMember(p) {
             suppressed: blocked.suppressed.length > 0,
             suppressionText: blocked.suppressed.length ? enumText(Object.values(blocked.reasons)[0]) : ""
         }),
-        list: listRow(list, currentPolicy(list.contactListId)),
+        list: listRow(list, policy),
+        asking,
         rows: memberRows.map(row => memberRow(row, list, names)),
         requests: Array.from(
             find(REQUEST, {contactListId: list.contactListId, partyId}).orderBy("-requestedDate").limit(50).list()
@@ -612,8 +630,14 @@ function getMember(p) {
             row => !row.contactListId || row.contactListId === list.contactListId
         ),
         capabilities: {
-            canConfirm:
-                !!(caps.audienceEdit && caps.consentEdit) && isCurrent && current.statusId === "CLPT_PENDING" && !archived(list),
+            // staff accept a request with evidence only where the list lets them; else its person is asked to confirm
+            canConfirm: !!(caps.audienceEdit && caps.consentEdit) && waits && !asking.required,
+            canAsk:
+                !!caps.audienceEdit &&
+                waits &&
+                asking.canAsk &&
+                !blocked.suppressed.length &&
+                !withdrawalOf(list, policy, partyId, current.preferredContactMechId).withdrew,
             canWithdraw: !!caps.consentEdit && isCurrent && current.statusId !== "CLPT_UNSUBSCRIBED",
             canRequest: !!caps.audienceEdit && !archived(list)
         }
@@ -683,12 +707,64 @@ function salesContacts(kind, recordId) {
         .map(row => row.fromPartyId)
         .filter((partyId, index, all) => all.indexOf(partyId) === index && !!salesAccess.visibleParty(salesScope, partyId))
 }
-// One request, decided and recorded: {partyId, outcome (pending, accepted, existing, refused), reasonCode, suppressed,
+// What a party withdrew that a request must not undo: the list (its last consent, or a membership left) and its purpose (for every
+// organization or the list's), each as when it was, in millis, or null; withdrew: either, or an earlier request found one
+// (its askCode; a membership moved back to pending keeps no other trace when no consent was recorded). member: the current membership.
+function withdrawalOf(list, policy, partyId, contactMechId, member = null) {
+    const purposeEnumId = purposeOf(list, policy)
+    const consents = rows(CONSENT, {partyId}).sort(newestFirst)
+    const listConsent = consents.find(row => row.contactListId === list.contactListId) || null
+    const purposeRows = consents.filter(
+        row =>
+            !row.contactListId &&
+            row.purposeEnumId === purposeEnumId &&
+            (!row.contactMechId || row.contactMechId === contactMechId)
+    )
+    const globalState = purposeRows.find(row => !row.organizationPartyId) || null
+    const scopedState = purposeRows.find(row => row.organizationPartyId === list.ownerPartyId) || null
+    const listMs =
+        listConsent?.statusId === "PconWithdrawn"
+            ? lib.ms(listConsent.consentDate)
+            : member && ["CLPT_UNSUBSCRIBED", "CLPT_UNSUBS_PENDING"].includes(member.statusId)
+              ? lib.ms(member.lastUpdatedStamp)
+              : null
+    const purposeWithdrawn = [globalState, scopedState].filter(row => row?.statusId === "PconWithdrawn")
+    const purposeMs = purposeWithdrawn.length ? Math.max(...purposeWithdrawn.map(row => lib.ms(row.consentDate))) : null
+    const withdrew =
+        listMs != null ||
+        purposeMs != null ||
+        (!listConsent && find(REQUEST, {contactListId: list.contactListId, partyId, askCode: "ASK_WITHDREW"}).count() > 0)
+    return {listMs, purposeMs, withdrew}
+}
+// The refusal of an acceptance by staff on a list whose people confirm themselves, with what to do instead.
+function requireStaffAccept(list, policy) {
+    const {required, canAsk, reasonText} = messages().askState(list, policy)
+    if (!required) return
+    denied(
+        "CONFIRMATION_REQUIRED",
+        "Each person confirms for " +
+            (list.contactListName || list.contactListId) +
+            ", so staff accept nobody. " +
+            (canAsk
+                ? "Add them without accepting: each gets the list's confirmation message"
+                : "They can be added and wait, but are not asked yet. " + reasonText)
+    )
+}
+// The same refusal for a party another than the user's own, by a service that accepts at once; a list that is not Marketing's has no policy.
+function requireOwnAccept(list, partyId) {
+    if (!list || !listTypes.includes(list.contactListTypeEnumId)) return
+    if (partyId && partyId === ec.user.userAccount?.partyId) return
+    // who is on the list already stays so
+    if (rows(CLP, {contactListId: list.contactListId, partyId}).some(row => lib.active(row) && subscribed.includes(row.statusId))) return
+    requireStaffAccept(list, currentPolicy(list.contactListId))
+}
+// One request, decided and recorded: {partyId, outcome (pending, accepted, existing, refused), reasonCode, askCode, suppressed,
 // subscriptionRequestId}. P7 (MarketingPortal.js): request.extra adds a public request's fields (site, group, request key,
 // expiry) to the row; request.subscriptionRequestId decides that pending row (the recipient's confirmation) instead of recording a
 // new one; request.byPerson is the person's own act (a confirmation link, a checkout's verified account): a withdrawn purpose is
 // renewed by it (F120) and the consent is recorded by the internal record#PartyConsent, the link or account deciding, not whoever
-// is signed in (P3 review R1).
+// is signed in (P3 review R1). A pending request that staff filed asks its person to confirm (askCode: SubscriptionMessages.js); again names
+// one person who is asked once more, attempt sends at once what else waits for the ledger's job.
 function fileOne(list, policy, request, partyId) {
     // staff name a party of the list's organization's audience only; a person's own act (byPerson) names themselves
     const party = requestableParty(partyId, request.byPerson ? null : list.ownerPartyId)
@@ -745,16 +821,6 @@ function fileOne(list, policy, request, partyId) {
     )
     if (memberRows.length > 1) denied("DATED_OVERLAP", "Resolve overlapping memberships before changing status")
     const latest = memberRows[0] || null
-    const consents = rows(CONSENT, {partyId}).sort(newestFirst)
-    const listConsent = consents.find(row => row.contactListId === list.contactListId) || null
-    const purposeRows = consents.filter(
-        row =>
-            !row.contactListId &&
-            row.purposeEnumId === purposeEnumId &&
-            (!row.contactMechId || row.contactMechId === destination.contactMechId)
-    )
-    const globalState = purposeRows.find(row => !row.organizationPartyId) || null
-    const scopedState = purposeRows.find(row => row.organizationPartyId === list.ownerPartyId) || null
     const evidenceMs = lib.ms(request.evidenceDate)
     const blocked = suppressions.suppressedOf(
         channel === "CmtEmailAddress" ? "MdcEmail" : "MdcSms",
@@ -766,15 +832,17 @@ function fileOne(list, policy, request, partyId) {
         record("SrsAccepted", "ALREADY_MEMBER")
         return {partyId, outcome: "existing", reasonCode: "ALREADY_MEMBER", suppressed, subscriptionRequestId: recordedId}
     }
+    // the list has each person confirm: nobody else accepts for them
+    if (request.accept && !request.byPerson && messages().confirmationRequired(policy)) {
+        record("SrsRefused", "CONFIRMATION_REQUIRED")
+        return {partyId, outcome: "refused", reasonCode: "CONFIRMATION_REQUIRED", suppressed, subscriptionRequestId: recordedId}
+    }
     // a withdrawal of the list later than the evidence: a retry of an old request never regrants
-    const listWithdrawnMs =
-        listConsent?.statusId === "PconWithdrawn"
-            ? lib.ms(listConsent.consentDate)
-            : latest && ["CLPT_UNSUBSCRIBED", "CLPT_UNSUBS_PENDING"].includes(latest.statusId)
-              ? lib.ms(latest.lastUpdatedStamp)
-              : null
-    const purposeWithdrawn = [globalState, scopedState].filter(row => row?.statusId === "PconWithdrawn")
-    const purposeWithdrawnMs = purposeWithdrawn.length ? Math.max(...purposeWithdrawn.map(row => lib.ms(row.consentDate))) : null
+    const {
+        listMs: listWithdrawnMs,
+        purposeMs: purposeWithdrawnMs,
+        withdrew
+    } = withdrawalOf(list, policy, partyId, destination.contactMechId, latest)
     if (
         (listWithdrawnMs != null && evidenceMs <= listWithdrawnMs) ||
         (purposeWithdrawnMs != null && evidenceMs <= purposeWithdrawnMs)
@@ -787,9 +855,31 @@ function fileOne(list, policy, request, partyId) {
         record("SrsRefused", "CONSENT_WITHDRAWN")
         return {partyId, outcome: "refused", reasonCode: "CONSENT_WITHDRAWN", suppressed, subscriptionRequestId: recordedId}
     }
+    // a request of staff asks its person to confirm; a person's own has its message from the page it came from
+    const askThem = () =>
+        request.accept || request.byPerson || request.requestKindEnumId === "SrkPublic"
+            ? null
+            : messages().ask({
+                  list,
+                  policy,
+                  subscriptionRequestId: recordedId,
+                  partyId,
+                  address: destination.infoString,
+                  suppressed,
+                  withdrew,
+                  again: request.again,
+                  attempt: request.attempt
+              })
     if (latest && latest.statusId === "CLPT_PENDING" && !request.accept) {
         record("SrsPending", "ALREADY_PENDING")
-        return {partyId, outcome: "existing", reasonCode: "ALREADY_PENDING", suppressed, subscriptionRequestId: recordedId}
+        return {
+            partyId,
+            outcome: "existing",
+            reasonCode: "ALREADY_PENDING",
+            askCode: askThem(),
+            suppressed,
+            subscriptionRequestId: recordedId
+        }
     }
     const target = request.accept ? "CLPT_ACCEPTED" : "CLPT_PENDING"
     // the membership: the latest current row moved to the target, else a new row (one that cannot move is ended first)
@@ -798,6 +888,7 @@ function fileOne(list, policy, request, partyId) {
         CLPT_UNSUBSCRIBED: ["CLPT_PENDING", "CLPT_ACCEPTED"],
         CLPT_REJECTED: ["CLPT_PENDING", "CLPT_ACCEPTED"]
     }
+    let contactListPartyId = latest?.contactListPartyId || null
     if (latest && (movable[latest.statusId] || []).includes(target)) {
         write("update#" + CLP, {
             contactListPartyId: latest.contactListPartyId,
@@ -813,14 +904,14 @@ function fileOne(list, policy, request, partyId) {
                 contactListPartyId: row.contactListPartyId,
                 thruDate: ec.user.nowTimestamp
             })
-        write("create#" + CLP, {
+        contactListPartyId = write("create#" + CLP, {
             contactListId: list.contactListId,
             partyId,
             fromDate: ec.user.nowTimestamp,
             statusId: target,
             preferredContactMechId: destination.contactMechId,
             revision: 1
-        })
+        }).contactListPartyId
     }
     let partyConsentId = null
     if (request.accept) {
@@ -836,10 +927,15 @@ function fileOne(list, policy, request, partyId) {
         }).partyConsentId
     }
     record(request.accept ? "SrsAccepted" : "SrsPending", null, {partyConsentId})
+    if (request.accept && policy?.noticeEmailTemplateId)
+        messages().tellLater("joined", [
+            {contactListPartyId, contactListId: list.contactListId, partyId, contactMechId: destination.contactMechId}
+        ])
     return {
         partyId,
         outcome: request.accept ? "accepted" : "pending",
         reasonCode: null,
+        askCode: askThem(),
         suppressed,
         subscriptionRequestId: recordedId
     }
@@ -900,6 +996,8 @@ function requestSubscriptions(p) {
     if (accept) marketingAccess.requireCapability(userScope, "consentEdit")
     const list = listOfScope(userScope, p.contactListId)
     requireOpen(list)
+    const policy = currentPolicy(list.contactListId)
+    if (accept) requireStaffAccept(list, policy)
     const evidenceText = evidenceTextOf(p.evidenceText)
     const sourceEnumId = sourceOf(p.sourceEnumId, "PcsStaff")
     const evidenceDate = evidenceDateOf(p.evidenceDate)
@@ -925,9 +1023,8 @@ function requestSubscriptions(p) {
                     ec.logger.error("Sales " + kind + " " + recordId + ": " + error.message)
             }
         }
-    if (items.reduce((total, item) => total + Math.max(1, item.partyIds.length), 0) > batchCap)
-        denied("BATCH_TOO_LARGE", "File at most " + batchCap + " requests at a time")
-    const policy = currentPolicy(list.contactListId)
+    const total = items.reduce((sum, item) => sum + Math.max(1, item.partyIds.length), 0)
+    if (total > batchCap) denied("BATCH_TOO_LARGE", "File at most " + batchCap + " requests at a time")
     const results = []
     const seen = new Set()
     for (const item of items) {
@@ -946,14 +1043,19 @@ function requestSubscriptions(p) {
                 evidenceText,
                 sourceRecordId: item.kind === "staff" ? null : recordId,
                 contactMechId: item.kind === "staff" ? text(p.contactMechId) || null : null,
-                accept
+                accept,
+                // one person's confirmation message is attempted at once; those of more wait for the ledger's job
+                attempt: total === 1
             }
             results.push(Object.assign({recordId, kind: item.kind}, fileApart(list, policy, request, partyId)))
         }
     }
     // a refused party is named by its id only (SEC-BAP-88)
     const names = lib.partyNames(results.filter(result => result.outcome !== "refused").map(result => result.partyId).filter(Boolean))
-    for (const result of results) result.partyName = result.partyId ? names[result.partyId] || result.partyId : ""
+    for (const result of results) {
+        result.partyName = result.partyId ? names[result.partyId] || result.partyId : ""
+        result.askText = messages().askText(result.askCode)
+    }
     const count = outcome => results.filter(result => result.outcome === outcome).length
     return {
         results,
@@ -961,8 +1063,52 @@ function requestSubscriptions(p) {
         acceptedCount: count("accepted"),
         existingCount: count("existing"),
         refusedCount: count("refused"),
-        suppressedCount: results.filter(result => result.suppressed).length
+        suppressedCount: results.filter(result => result.suppressed).length,
+        ...askSummary(results)
     }
+}
+// How many of a batch were asked to confirm, and why the others who wait were not, each reason once.
+function askSummary(results) {
+    const notAsked = results.filter(result => result.askCode && result.askCode !== "ASKED")
+    return {
+        askedCount: results.filter(result => result.askCode === "ASKED").length,
+        notAskedCount: notAsked.length,
+        notAskedText: [...new Set(notAsked.map(result => messages().askText(result.askCode)))].join(". ")
+    }
+}
+// ask#Subscription: a pending member asked to confirm once more, with the evidence of their last request, within the limits of any such
+// message; a new request, so the earlier link keeps working until it ends.
+function askSubscription(p) {
+    const list = listOfScope(audienceScope("audienceEdit"), p.contactListId)
+    requireOpen(list)
+    const partyId = text(p.partyId)
+    const policy = currentPolicy(list.contactListId)
+    const state = messages().askState(list, policy)
+    if (!state.required) denied("CONFIRMATION_NOT_REQUIRED", "This list asks nobody to confirm: staff accept a request with its evidence")
+    if (!state.canAsk) denied(state.askCode, state.reasonText)
+    const last = Array.from(
+        find(REQUEST, {contactListId: list.contactListId, partyId, statusId: "SrsPending"}).orderBy("-requestedDate").limit(1).list()
+    )[0]
+    const member = lib.rowInEffect(rows(CLP, {contactListId: list.contactListId, partyId}))
+    if (member?.statusId !== "CLPT_PENDING") denied("NOT_PENDING", "This person does not wait for confirmation on the list")
+    if (!last) denied("EVIDENCE_REQUIRED", "No request of this person is on record: add them again with the evidence")
+    const result = fileApart(
+        list,
+        policy,
+        {
+            requestKindEnumId: "SrkStaff",
+            sourceEnumId: last.sourceEnumId,
+            evidenceDate: last.evidenceDate,
+            evidenceText: last.evidenceText,
+            contactMechId: member.preferredContactMechId,
+            accept: false,
+            again: true,
+            attempt: true
+        },
+        partyId
+    )
+    if (result.askCode !== "ASKED") denied(result.askCode || result.reasonCode || "FAILED", messages().askText(result.askCode) || "Not asked")
+    return {subscriptionRequestId: result.subscriptionRequestId, askCode: result.askCode}
 }
 // withdraw#Subscription: a member's withdrawal by a consent editor, at once (the request's evidence on the withdrawal).
 function withdrawSubscription(p) {
@@ -1045,6 +1191,7 @@ const operations = {
     findMembers,
     getMember,
     requestSubscriptions,
+    askSubscription,
     fileRequest,
     withdrawSubscription,
     reserveSingleUse,
@@ -1069,6 +1216,11 @@ const operations = {
         sourceOf,
         evidenceDateOf,
         requestableParty,
+        destinationOf,
+        withdrawalOf,
+        requireStaffAccept,
+        requireOwnAccept,
+        askSummary,
         fileApart,
         addressText,
         statusColors,

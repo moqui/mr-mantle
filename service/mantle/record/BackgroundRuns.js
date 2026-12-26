@@ -13,6 +13,15 @@ const rowsKept = "What it had done was kept: start it again for the rest."
 // service; entity and field: the record it is for, by the parameter that names it (one run at a time for each); title: what its
 // notification calls it; check: refuses at once what the service would refuse at once, and changes nothing; told: what it did,
 // {message, problems}; lost: what a run whose server stopped left behind; release: what lets such a run be started again.
+// Who of an import's or a merge's people were asked to confirm by the list's message, and why the others who wait were not.
+const asked = out => [
+    out.askedCount
+        ? expand("${count} are asked to confirm by email; the messages go out over the next minutes", {count: out.askedCount})
+        : null,
+    out.notAskedCount
+        ? expand("${count} wait and were not asked. ${why}", {count: out.notAskedCount, why: out.notAskedText})
+        : null
+]
 const kinds = {
     ChannelImport: {
         service: "mantle.product.StoreChannelServices.commit#ChannelImport",
@@ -43,6 +52,7 @@ const kinds = {
                         skipped: out.skippedCount
                     }
                 ),
+                ...asked(out),
                 out.failedCount ? expand("${failed} failed: retry them", {failed: out.failedCount}) : null
             ],
             problems: out.failedCount > 0
@@ -67,6 +77,7 @@ const kinds = {
                         skipped: out.skippedCount
                     }
                 ),
+                ...asked(out),
                 out.archivedCount ? expand("${count} lists archived", {count: out.archivedCount}) : null,
                 out.archiveRefusals?.length
                     ? expand("Not archived: ${lists}", {
