@@ -139,6 +139,22 @@ feature("a post readers had seen comes back counted with nobody told twice, in t
     }
 })
 
+feature("a post brought in from an earlier forum was seen, though nobody was told of it: edited while removed, it comes back as one", {
+    when() {
+        const {postId, appealId} = refused("FAP_ANN", {edited: "<p>Said better</p>"})
+        // as an import leaves a post: approved at its first revision, with no event for its followers
+        ec.entity.find("mantle.forum.ForumOutbox").condition({communicationEventId: postId}).disableAuthz().deleteAll()
+        const before = seen(postId, "FAP_ANN")
+        const granted = decide("FAP_MOD", appealId, "approved")
+        return {before, granted, after: seen(postId, "FAP_ANN")}
+    },
+    then({before, granted, after}) {
+        before[0] == "FpsRejected" && before[2] == 0
+        granted.state == "approved"
+        after == ["FpsApproved", before[1] + 1, 0, before[3]]
+    }
+})
+
 feature("rejecting or dismissing an appeal changes nothing of its post, removed or restored since", {
     when() {
         const rejected = refused("FAP_ANN")

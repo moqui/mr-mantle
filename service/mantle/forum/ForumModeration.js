@@ -613,8 +613,8 @@
             createdDate: now(),
         })
     }
-    /* Whether readers saw a post before it was removed: it was approved, or its followers were told of it (an edit of a
-       removed post clears its approvedRevision, and an event of the outbox is kept). */
+    /* Whether readers saw a post before it was removed: it has a revision that was approved, which an edit of the removed post
+       keeps, or its followers were told of it (one edited while removed before that was so has only the event). */
     const wasShown = (st) =>
         st.approvedRevision != null ||
         find(F + 'ForumOutbox', {
@@ -629,10 +629,13 @@
         // restored since, in its topic: the approval only records that the author was right
         if (st.statusId === 'FpsApproved') return
         // its author withdrew it, or staff deleted it for a reason of its own: not the decision that is appealed
+        // (only a topic of a category has a Restore for staff)
         if (st.statusId === 'FpsDeleted')
             fail(
                 'Conflict',
-                'This post was deleted since: restore it in its topic first, or dismiss the appeal',
+                t.kindCode === 'category'
+                    ? 'This post was deleted since: restore it in its topic first, or dismiss the appeal'
+                    : 'This post was deleted since: dismiss the appeal',
             )
         const shown = wasShown(st)
         // a private message that was held and refused reached nobody; only its conversation's participants release one
@@ -2168,7 +2171,8 @@
         )) {
             // a staff post (an approved post whose event is internal) is not counted, as before the split (#32)
             if (core.postVisibility(st, st) !== 'approved') continue
-            visible++
+            // nor is a state change of an issue or a merge request, which is no comment
+            if (st.postKindCode !== 'event') visible++
             reactions += Number(st.reactionCount || 0)
             if (!last || millis(st.entryDate) > millis(last))
                 last = st.entryDate
