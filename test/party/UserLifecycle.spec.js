@@ -125,7 +125,7 @@ feature("two internal organizations, their operators, staff with sessions and ke
                 fromDate: effectiveTime - dayMillis
             })
         group("ULC_OPERATORS")
-        for (const permission of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "CALENDAR_OWNER_CHANGE"])
+        for (const permission of ["ADMIN_IDENTITY_VIEW", "ADMIN_IDENTITY_MANAGE", "CALENDAR_OWNER_CHANGE", "REPORT_OWNER_CHANGE"])
             grant("ULC_OPERATORS", permission)
         group("ULC_STAFF")
         const member = (userGroupId, userId) =>
@@ -292,22 +292,58 @@ feature("the calendars a leaver alone manages: an organization's, or its departm
     }
 })
 
-feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job", {
+feature("a future end date is the account's terminateDate, so sign-in stops at that date with no job, and a pause waits for it", {
     when() {
         const jobsBefore = rows("moqui.service.job.ServiceJob", {}).length
         const ending = effectiveTime + 2 * dayMillis
         const started = as(operator(), () =>
-            result(S + "start#Lifecycle", {userId: users.Later, kind: "disable", effectiveDate: ending, reason: "Contract ends"})
+            result(S + "start#Lifecycle", {
+                userId: users.Later,
+                kind: "disable",
+                effectiveDate: ending,
+                reason: "Contract ends",
+                participantSteps: [
+                    {
+                        providerKey: "spec.schedules",
+                        title: "Report schedules paused",
+                        action: "pause",
+                        actionService: "org.moqui.report.ReportServices.pause#OwnedSchedules"
+                    }
+                ]
+            })
         )
-        return {started, ending, jobsAfter: rows("moqui.service.job.ServiceJob", {}).length, jobsBefore}
+        const states = () => steps(started.operationId).map(step => step.stepKind + ":" + step.statusId)
+        const set = states()
+        const job = () =>
+            call("mantle.humanres.PeopleServices.apply#DueAssignments", {
+                partyRelationshipIds: rows("mantle.party.PartyRelationship", {fromPartyId: parties.Later}).map(row => row.partyRelationshipId)
+            })
+        // the daily job before the date, then on it
+        job()
+        const before = states()
+        ec.user.setEffectiveTime(ending + 3600000)
+        try {
+            job()
+        } finally {
+            ec.user.setEffectiveTime(null)
+        }
+        return {
+            started,
+            ending,
+            set,
+            before,
+            onDate: states(),
+            finished: one("mantle.party.UserLifecycleOperation", {userLifecycleOperationId: started.operationId}).statusId,
+            jobsAfter: rows("moqui.service.job.ServiceJob", {}).length,
+            jobsBefore
+        }
     },
-    then({started, ending, jobsAfter, jobsBefore}) {
+    then({started, ending, set, before, onDate, finished, jobsAfter, jobsBefore}) {
         started.applied == true && started.statusId == "UlopScheduled"
         const account = one("moqui.security.UserAccount", {userId: users.Later})
         account.disabled != "Y" && Math.abs(Number(account.terminateDate) - ending) < 1000
-        steps(started.operationId)
-            .map(step => step.stepKind + ":" + step.statusId)
-            .join() == "endDate:UlstDone"
+        set.join() == "endDate:UlstDone,pause:UlstScheduled" && before.join() == set.join()
+        onDate.join() == "endDate:UlstDone,pause:UlstDone" && finished == "UlopCompleted"
         jobsAfter == jobsBefore
     }
 })
