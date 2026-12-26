@@ -1677,7 +1677,8 @@ General Order Placement and eCommerce Usage
             internal, or neither) ORDER_APPROVE or either side's (PurchaseOrders.js mayApprovePart, parts sorted as their edit is); a purchase part (an internal organization buying from a party that is not one) whose buying
             organization's policy has the approval gate on requires PURCHASE_ORDER_APPROVE and an approval decision for the
             order's revision (PurchaseServices.decide#PurchaseApproval; PURCHASE_APPROVAL_REQUIRED), and with the gate off
-            (the default) PURCHASE_ORDER_APPROVE or ORDER_APPROVE, as before. An order (or the part given) with an open
+            (the default) PURCHASE_ORDER_APPROVE or ORDER_APPROVE, as before, which closes the order's request that waits for its
+            approvers. An order (or the part given) with an open
             hold reason is released, not approved (ORDER_HOLD_OPEN). A sales order is checked against its customers' credit
             policies first (mantle.account.CreditServices.evaluate#OrderCredit): a Hold result puts the part on a Credit
             hold instead of approving it (the order when it has one part), keeping its reservations, and answers creditHeld;
@@ -1758,6 +1759,8 @@ General Order Placement and eCommerce Usage
                 <if condition="creditOut.held"><return/></if>
                 <service-call name="mantle.order.OrderServices.update#OrderStatus" out-map="context"
                         in-map="Object.assign({}, context, {statusId:'OrderApproved'})"/>
+                <!-- a purchase order's request to its approvers that waits still is closed (PurchaseApprovals.js) -->
+                <script>ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseApprovals.js').orderApproved(orderId)</script>
                 <return/>
             </if>
             <!-- several parts, some held: approve each other part that may be approved, on its own -->
@@ -1775,6 +1778,7 @@ General Order Placement and eCommerce Usage
                                 approvedDate:approvedDate}"/>
                 </if>
             </iterate>
+            <script>ec.resource.script('component://mr-mantle/service/mantle/order/PurchaseApprovals.js').orderApproved(orderId)</script>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/HoldOrder -->

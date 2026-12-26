@@ -498,6 +498,33 @@ feature(
     }
 )
 
+feature("with the approval gate off, an approval of the order itself closes the request that waits, and no approver keeps its notice", {
+    when() {
+        const gate = approvalGateEnabled =>
+            call("update#mantle.order.purchase.PurchasePolicy", {purchasePolicyId: state.purchasePolicyId, approvalGateEnabled})
+        const orderId = placedOrder(20)
+        const before = waiting("PurchaseOrderApproval", orderId)
+        gate("N")
+        const approved = run(state.second, O + "approve#Order", {orderId})
+        gate("Y")
+        return {
+            before,
+            approved,
+            status: statusOf(orderId),
+            requests: rows("mantle.approval.Approval", {approvalKindEnumId: "PasOrder", recordId: orderId}).map(row => row.statusId),
+            decisions: decisionsOf("PasOrder", orderId).length,
+            after: waiting("PurchaseOrderApproval", orderId)
+        }
+    },
+    then({before, approved, status, requests, decisions, after}) {
+        before.length == 2
+        approved.error == "" && status == "OrderApproved"
+        // no step was decided, so none is on record as decided
+        requests == ["ApvSuperseded"] && decisions == 0
+        after.length == 0
+    }
+})
+
 feature(
     "a budget under Stop refuses the approval, an overrider's reason passes it with the commitment reserved at the order's revision, and the cancel releases it",
     {

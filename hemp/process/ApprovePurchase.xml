@@ -33,7 +33,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="t3ycr"><text>Find the approvals its amount, category and facility ask for, where the organization uses
         them.</text></step>
     <step id="t2ap4"><text>Have each step decided by someone other than the buyer; a refusal rejects the order with
-        its reason.</text></step>
+        its reason. Where the organization does not require the steps, an approval of the order itself closes what was
+        asked.</text></step>
     <step id="tpdis"><text>Reserve the budget with the last approval, and approve the order.</text></step>
     <step id="tweh2"><text>Once it is approved, change its lines, parties and terms only by a revision, or after taking
         it back to Placed, and have it approved again; send only the revision that was approved.</text></step>

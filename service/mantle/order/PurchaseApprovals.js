@@ -615,6 +615,17 @@ function clearNotices(source) {
     if (!recordId) return 0
     return engine().recordChanged(kindOf(source), recordId, {recordEntityName: recordEntities[kindOf(source)], always: true})
 }
+// A purchase order approved by approve#Order itself, as the buying policy allows with its approval gate off: the request that waits
+// has nothing left to decide, so it closes and its notices are read. One decided through its steps is closed already.
+function orderApproved(orderId) {
+    if (one(ORDER, {orderId})?.statusId !== "OrderApproved") return 0
+    if (!rows("mantle.order.OrderPart", {orderId}).some(part => orders().isPurchasePart(part))) return 0
+    return engine().recordChanged("PasOrder", String(orderId), {
+        recordEntityName: ORDER,
+        always: true,
+        reason: "The order was approved without it"
+    })
+}
 // A source's earlier revisions decided no longer (a key field changed): their requests waiting superseded and an approval
 // voided, with the reason. Answers how many it closed.
 function supersede(source, reason) {
@@ -1324,6 +1335,7 @@ const operations = {
     stepText,
     notify,
     clearNotices,
+    orderApproved,
     supersede,
     historyRows,
     refusedAtRevision,
