@@ -3,7 +3,7 @@
 // then cancels every open one and refunds what was paid in full, whatever the terms give, or by the part named; one that fails is named
 // and the rest go on, and a second run takes only it, with no second refund or message; a payment that arrives after it is refunded, or
 // leaves its place open for the step to be run again; of a recurring event only the cancelled dates count; a date that had begun when it
-// was cancelled is taken only when it is named, and who was checked in to it by no such step,
+// was cancelled is taken only when it is named, also asked for when nothing else is left, and who was checked in to it by no such step,
 // while who was checked in ahead to a date cancelled in time is cancelled as the others are; a refund that fails is told; an event restored
 // brings no registration back and says so. Nothing is sent: the messages are asserted in the queue. Standalone: a spec-local organization, users,
 // site, sending profile, test gateway, tax authority, tickets and events.
@@ -599,6 +599,11 @@ feature(
             const certain = step(workEffortId)
             const afterCertain = states([...held, ...coming, ...later])
             const homeAfter = atHome(workEffortId)
+            // as the page starts it, with no date chosen
+            const unnamed = manager("mantle.record.BackgroundRunServices.start#Run", {
+                runKind: "EventCancellation",
+                parameters: {workEffortId, reason: "The hall is closed"}
+            })
             const named = step(workEffortId, {eventRegistrationOfferId: offers[0], refundPercent: "0"})
             waitFor(
                 () =>
@@ -611,7 +616,9 @@ feature(
                 certain,
                 afterCertain,
                 homeAfter,
+                unnamed,
                 named,
+                again: step(workEffortId),
                 held,
                 coming,
                 after: states([...held, ...coming, ...later])
@@ -628,12 +635,15 @@ feature(
             r.certain.cancelledCount == 3 && r.certain.leftCount == 0 && r.certain.attendedCount == 0
             r.afterCertain == "EvrConfirmed,EvrConfirmed,EvrCancelled,EvrCancelled,EvrCancelled"
             r.homeAfter.length == 0
+            code(r.unnamed) == "DATE_REQUIRED"
             // nothing is refunded of 0%, and no refund is said
             r.named.cancelledCount == 1 &&
                 r.named.refundCount == 0 &&
                 r.named.refundFailedCount == 0 &&
                 r.named.attendedCount == 1
             refunds(r.held) == ",ErfNone"
+            // with nothing open on any date there is none to choose
+            r.again.cancelledCount == 0
             r.after == "EvrConfirmed,EvrCancelled,EvrCancelled,EvrCancelled,EvrCancelled"
             // who was checked in ahead gets the refund and the message too, which says that the date is not held
             refunds(r.coming) == "ErfRefunded,ErfRefunded" && r.coming.every(id => messages(id) == 1)

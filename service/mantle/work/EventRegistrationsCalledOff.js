@@ -225,7 +225,8 @@ function waiting(organizationPartyIds) {
 }
 
 // ===== cancel#EventRegistrations =====
-// What refuses the step at once: {offers, reason, percent}, the offers it is for with their dates.
+// What refuses the step at once: {offers, reason, percent}, the offers it is for with their dates. With no date named one is asked for
+// when what is open is only of dates that must be named: a step for the others would do nothing and say so as a success.
 function checkCancel(p) {
     const {workEffort, offers} = calledOffOf(manageScope(), p.workEffortId)
     const reason = text(p.reason)
@@ -233,7 +234,8 @@ function checkCancel(p) {
     const percent = places().percentInput(p.refundPercent) ?? 100
     const named = text(p.eventRegistrationOfferId)
     const chosen = offers.filter(({offer, date}) => (named ? offer.eventRegistrationOfferId === named : date.certain))
-    if (!chosen.length && !named && offers.length)
+    const hasOpen = found => liveOf(found).open.length > 0
+    if (!named && offers.length && (!chosen.length || (!chosen.some(hasOpen) && offers.some(hasOpen))))
         denied(
             "DATE_REQUIRED",
             "Choose the date: each one left had begun when it was cancelled, or may take place in a series of its own"

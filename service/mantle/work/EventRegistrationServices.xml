@@ -580,7 +580,7 @@ along with this software (see the LICENSE.md file). If not, see
             One that fails is named in failures and stays open while the others go on; run again it takes only what is open. A refund
             that fails leaves its place cancelled and is Accounting's to finish (refundFailedCount); it is not asked for again. An event
             restored while it runs keeps the rest (restored). Refused for an event not cancelled (EVENT_NOT_CANCELLED), and with no
-            date named when none is certain (DATE_REQUIRED).
+            date named when none is certain or only the others have open registrations (DATE_REQUIRED).
             MARKETING_EVENT_MANAGE in the event's organization.</description>
         <in-parameters>
             <parameter name="workEffortId" required="true"/>
