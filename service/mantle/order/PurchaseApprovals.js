@@ -690,13 +690,8 @@ function revisionChanged(p) {
     if (["status", "content", "note"].includes(p.revisionKind) || blank(p.orderId)) return {supersededCount: 0}
     const part = rows("mantle.order.OrderPart", {orderId: p.orderId}).find(row => orders().isPurchasePart(row))
     if (!part) return {supersededCount: 0}
-    const latest = Array.from(
-        find(APPROVAL, {approvalKindEnumId: "PasOrder", recordEntityName: ORDER, recordId: String(p.orderId)})
-            .orderBy(["-requestedDate", "-approvalId"])
-            .limit(1)
-            .list()
-    )[0]
-    if (!latest) return {supersededCount: 0}
+    if (!find(APPROVAL, {approvalKindEnumId: "PasOrder", recordEntityName: ORDER, recordId: p.orderId}).count())
+        return {supersededCount: 0}
     const order = one(ORDER, {orderId: p.orderId})
     const revision = Number(order?.orderRevision ?? 1)
     const supersededCount = engine().recordChanged("PasOrder", String(p.orderId), {
@@ -705,9 +700,9 @@ function revisionChanged(p) {
         reason: "Revision " + revision
     })
     // a placed order's approvers are sent the new revision: its earlier decisions no longer count, and an earlier notice would
-    // be refused as stale. Not where the last request was refused: the rejection that follows cancels the lines, which counts a
-    // revision while the order is placed still, and nobody is asked about that one
-    if (order.statusId === "OrderPlaced" && latest.statusId !== "ApvRefused")
+    // be refused as stale. Not while a refusal rejects the order (PurchaseOrders.js rejecting): that cancels the lines, which counts
+    // a revision while the order is placed still, and nobody is asked about that one
+    if (order.statusId === "OrderPlaced" && !ec.context.sharedMap["PurchaseRejection:" + p.orderId])
         notify(
             orderSource({
                 orderId: String(p.orderId),

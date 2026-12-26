@@ -679,6 +679,17 @@ function placedBy(order, userId, partyId) {
         newValueText: "OrderPlaced"
     }).some(row => row.changedByUserId === userId)
 }
+// Run the rejection of a refused order: the revision its cancelled lines count is sent to no approver (PurchaseApprovals.js
+// revisionChanged)
+function rejecting(orderId, reject) {
+    const flag = "PurchaseRejection:" + orderId
+    ec.context.sharedMap[flag] = true
+    try {
+        return reject()
+    } finally {
+        delete ec.context.sharedMap[flag]
+    }
+}
 // decide#PurchaseApproval (design ApprovalPolicies, R-PUR-14; P3's no-policy rule, P4's steps): a holder of
 // PURCHASE_APPROVE decides the step waiting of a placed order at the revision they reviewed, which they name and which must be
 // the current one (SEC-BAP-132). The steps are the order's approval
@@ -735,7 +746,7 @@ function decide(p) {
     }
     if (decision === "refuse") {
         // a refused revision leaves the order held for the buyer to change again; a placed order is rejected
-        if (!revisionHold) call("mantle.order.OrderServices.reject#Order", {orderId: po.orderId})
+        if (!revisionHold) rejecting(po.orderId, () => call("mantle.order.OrderServices.reject#Order", {orderId: po.orderId}))
         // whatever is still asked about it is withdrawn
         approvals().clearNotices(approvals().orderSource(po))
     } else {
