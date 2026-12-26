@@ -727,11 +727,13 @@ function organizationUsers(permission, organizationPartyId) {
 // Send an approval notification about a bill (or another record: recordEntityName, recordId) to the organization's users
 // who may decide it. notifiedCount: how many they are.
 function notify(p) {
-    // a list of permissions: those who have each of them, and of an entry that is a list itself any one
-    const users = [p.permission]
-        .flat()
-        .map(entry => [entry].flat().flatMap(permission => organizationUsers(permission, p.organizationPartyId)))
-    const userIds = users[0].filter(userId => users.every(list => list.includes(userId)))
+    // a list of permissions: those whose groups are granted the first, and of them who holds each other one, and of an entry
+    // that is a list itself any one, as the access rules answer it (Access.js heldBy: an administrator holds every one)
+    const [first, ...others] = [p.permission].flat()
+    const userIds = others.reduce(
+        (held, entry) => lib.access.heldBy(held, [entry].flat()),
+        organizationUsers(first, p.organizationPartyId)
+    )
     const notification = ec
         .makeNotificationMessage()
         .topic(p.topic)
