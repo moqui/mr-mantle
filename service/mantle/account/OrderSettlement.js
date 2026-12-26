@@ -21,7 +21,7 @@
 //   in a transaction of its own. So it never fails, holds up or locks what set it off, nor waits on a gateway: an application that
 //   cannot be made is logged and the money stays, which the order's page says. One another change is in the way of is tried
 //   again, and then by a worker. It charges nothing. The daily settle_WaitingOrderPayments takes up what a stopped server left.
-// hemp: mr-mantle:process/InvoiceShipment
+// hemp: mr-mantle:process/InvoiceShipment mr-mantle:process/ReleaseCancelledPayments
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const {find, one, rows, call} = lib
 const {rowsIn, unique} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")

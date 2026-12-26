@@ -186,6 +186,108 @@ feature("a product's quantity over two assets moves once when the request is sen
     }
 })
 
+feature("a product move makes the container asked for once, and puts what it moves in the pool named", {
+    when() {
+        const call = settle().call
+        call("create#mantle.product.asset.AssetPool", {
+            assetPoolId: "SPEC_SSG_POOL",
+            pseudoId: "SPEC_SSG_POOL",
+            ownerPartyId: f.org,
+            description: "Spec pool"
+        })
+        const move = {
+            operationKey: "spec-ssg-container",
+            facilityId: "SPEC_SSG_WH",
+            productId: "SPEC_SSG_MV",
+            quantity: 1,
+            fromLocationSeqId: "SSG-P1",
+            toLocationSeqId: "SSG-B1",
+            newContainerSerialNumber: "SPEC-SSG-PLATE",
+            toAssetPoolId: "SPEC_SSG_POOL"
+        }
+        const M = "mantle.shipment.WarehouseTaskServices.move#ProductStock"
+        // another owner's pool, or a closed location, is refused with nothing made; an empty container of the number that is
+        // there is used, unless a shipment is to be picked into it
+        call("create#mantle.product.asset.AssetPool", {
+            assetPoolId: "SPEC_SSG_POOL2",
+            pseudoId: "SPEC_SSG_POOL2",
+            ownerPartyId: f.customer,
+            description: "Spec pool of another"
+        })
+        const otherPool = settle().rejected(M, Object.assign({}, move, {toAssetPoolId: "SPEC_SSG_POOL2"}))
+        call("create#mantle.facility.FacilityLocation", {
+            facilityId: "SPEC_SSG_WH",
+            locationSeqId: "SSG-CLOSED",
+            locationTypeEnumId: "FltPick",
+            thruDate: ec.user.nowTimestamp - 86400000
+        })
+        const closed = settle().rejected(M, Object.assign({}, move, {toLocationSeqId: "SSG-CLOSED"}))
+        const made = settle().lib.rows("mantle.product.asset.Container", {serialNumber: "SPEC-SSG-PLATE"}).length
+        for (const kind of ["EMPTY", "TOTE"])
+            call("create#mantle.product.asset.Container", {
+                containerId: "SPEC_SSG_" + kind,
+                serialNumber: "SPEC-SSG-" + kind,
+                facilityId: "SPEC_SSG_WH",
+                locationSeqId: "SSG-B1",
+                containerTypeEnumId: "CtBinShelf"
+            })
+        call("create#mantle.shipment.Shipment", {
+            shipmentTypeEnumId: "ShpTpSales",
+            statusId: "ShipScheduled",
+            fromPartyId: f.org,
+            toPartyId: f.customer,
+            originFacilityId: "SPEC_SSG_WH",
+            pickContainerId: "SPEC_SSG_TOTE"
+        })
+        login(mover)
+        const tote = settle().rejected(
+            M,
+            Object.assign({}, move, {fromLocationSeqId: "SSG-B1", newContainerSerialNumber: "SPEC-SSG-TOTE"})
+        )
+        const reused = settle().call(
+            M,
+            Object.assign({}, move, {
+                operationKey: "spec-ssg-container-0",
+                fromLocationSeqId: "SSG-B1",
+                newContainerSerialNumber: "SPEC-SSG-EMPTY"
+            })
+        )
+        const first = settle().call(M, move)
+        const again = settle().call(M, move)
+        const taken = settle().rejected(M, Object.assign({}, move, {operationKey: "spec-ssg-container-2", fromLocationSeqId: "SSG-B1"}))
+        login("john.doe")
+        const {rows} = settle().lib
+        return {
+            otherPool,
+            closed,
+            tote,
+            made,
+            reused,
+            first,
+            again,
+            taken,
+            containers: rows("mantle.product.asset.Container", {serialNumber: "SPEC-SSG-PLATE"}).map(row => ({
+                facilityId: row.facilityId,
+                locationSeqId: row.locationSeqId,
+                containerTypeEnumId: row.containerTypeEnumId
+            })),
+            inside: rows("mantle.product.asset.Asset", {containerId: first.newContainerId}).map(row => ({
+                quantity: toDecimal(row.quantityOnHandTotal ?? 0).toNumber(),
+                assetPoolId: row.assetPoolId
+            }))
+        }
+    },
+    then({otherPool, closed, tote, made, reused, first, again, taken, containers, inside}) {
+        otherPool.includes("POOL_UNAVAILABLE") && closed.includes("LOCATION_CLOSED") && made == 0
+        tote.includes("SERIAL_DUPLICATE")
+        reused.movedCount == 1 && reused.newContainerId == "SPEC_SSG_EMPTY" && reused.containerMade == false
+        first.containerMade == true && first.movedCount == 1 && again.alreadyApplied == true && again.newContainerId == first.newContainerId
+        taken.includes("SERIAL_DUPLICATE")
+        containers == [{facilityId: "SPEC_SSG_WH", locationSeqId: "SSG-B1", containerTypeEnumId: "CtBinShelf"}]
+        inside == [{quantity: 1, assetPoolId: "SPEC_SSG_POOL"}]
+    }
+})
+
 feature("a retry of a product move after a partial failure moves no asset from where it went since (SOURCE_MOVED)", {
     when() {
         const call = settle().call

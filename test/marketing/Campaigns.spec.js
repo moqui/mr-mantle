@@ -606,7 +606,8 @@ feature("the lifecycle participant lists a user's open campaign roles to an owne
         return {resourceId, lookup, readerLookup, toOutsider, readerMove, moved, managers, notOwned, later}
     },
     then({resourceId, lookup, readerLookup, toOutsider, readerMove, moved, managers, notOwned, later}) {
-        lookup.refusal == "" && lookup.resourceList.some(found => found.resourceId == resourceId)
+        lookup.refusal == ""
+        lookup.resourceList.find(found => found.resourceId == resourceId).organizationPartyId == orgA
         readerLookup.refusal.includes("PERMISSION_DENIED")
         toOutsider.refusal.includes("NOT_EMPLOYED")
         readerMove.refusal.includes("PERMISSION_DENIED")

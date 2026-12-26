@@ -367,7 +367,22 @@ methods.findSites = (p) => {
     }
     const found = Array.from(sites.orderBy('siteId').offset(pg.offset).limit(pg.limit + 1).list())
     return {
-        siteList: found.slice(0, pg.limit).map((s) => ({ ...siteView(s), ...siteOrganization(s, names) })),
+        siteList: found.slice(0, pg.limit).map((s) => ({
+            ...siteView(s),
+            ...siteOrganization(s, names),
+            // of the one site asked for, what its settings page shows and gives back: whether a new member waits for approval,
+            // and every mount, the disabled ones too
+            ...(p.siteId
+                ? {
+                      approvalRequired: s.approvalRequired === 'Y',
+                      mounts: rows(S + 'PublicSiteApp', { siteId: s.siteId }, 100).map((m) => ({
+                          ...pick(m, 'appMountId pathPrefix targetId'),
+                          app: m.appCode,
+                          enabled: m.disabled !== 'Y',
+                      })),
+                  }
+                : {}),
+        })),
         nextCursor: found.length > pg.limit ? pg.next(pg.offset + pg.limit) : null,
         organizationList: ownerChoices(operated, p.siteId ? found[0] : null),
     }
@@ -1938,7 +1953,8 @@ methods.updatePost = (p) => {
     update(event, { body, editedDate: now() })
     update(st, {
         revision: r,
-        approvedRevision: st.statusId === 'FpsApproved' ? r : null,
+        // a removed post keeps the one that was approved: readers saw it (ForumModeration.js wasShown)
+        approvedRevision: st.statusId === 'FpsApproved' ? r : st.approvedRevision,
     })
     update(t, { revision: Number(t.revision) + 1 })
     // An explicit attachment list is the desired set. Omission preserves legacy edits.
@@ -2493,8 +2509,9 @@ methods.storeMounts = (p) => {
         if (old && old.siteId !== p.siteId)
             invalid('Hostname already belongs to another site')
     }
-    // The core apps a request names replace the site's core mounts, as before. A targeted app's mount (Billing,
-    // Supplier) is written only by an operator and only when named, so a site owner's save keeps it.
+    // The core apps a request names replace the site's core mounts. Another app's mount (Smithy, or Billing and the others
+    // with a target, which only an operator writes) is changed only when named, so a site owner's save keeps it. A mount
+    // named without `enabled` is on, but one the site has keeps what it is: a save that does not know of it turns none on.
     const registry = ec.resource.script(
         'component://mr-mantle/service/mantle/public/PublicApps.js',
     )
@@ -2507,7 +2524,7 @@ methods.storeMounts = (p) => {
     const smithyHere =
         named.has('smithy') || existing.some((old) => old.appCode === 'smithy')
     const kept = existing.filter(
-        (old) => registry.apps[old.appCode]?.target && !named.has(old.appCode),
+        (old) => registry.apps[old.appCode] && !registry.apps[old.appCode].core && !named.has(old.appCode),
     )
     for (let i = 0; i < mounts.length; i++) {
         const m = mounts[i],
@@ -2574,13 +2591,13 @@ methods.storeMounts = (p) => {
     const reused = [...matched.values()]
     for (const old of existing) if (!kept.includes(old) && !reused.includes(old)) old.delete()
     for (const [i, m] of mounts.entries()) {
+        const old = matched.get(i)
         const values = {
             appCode: m.app,
             pathPrefix: m.pathPrefix,
-            disabled: m.enabled === false ? 'Y' : 'N',
+            disabled: m.enabled == null ? old?.disabled || 'N' : m.enabled === false ? 'Y' : 'N',
             targetId: m.targetId || null,
         }
-        const old = matched.get(i)
         if (old) update(old, values)
         else
             create(S + 'PublicSiteApp', {
@@ -2629,7 +2646,8 @@ methods.updateMembershipPolicy = (p) => {
         invalid('Invalid registration mode')
     update(s, {
         registrationModeEnumId: idOf('registrationMode', p.registrationMode),
-        approvalRequired: p.approvalRequired === true ? 'Y' : 'N',
+        // kept when the request does not say
+        ...(p.approvalRequired == null ? {} : { approvalRequired: p.approvalRequired === true ? 'Y' : 'N' }),
         policyRevision: Number(s.policyRevision) + 1,
     })
     return { revision: Number(s.policyRevision) }

@@ -27,6 +27,7 @@
 // hemp: mr-mantle:process/OpenCase
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const cases = ec.resource.script("component://mr-mantle/service/mantle/request/SupportCases.js")
+const queueAccess = ec.resource.script("component://mr-mantle/service/mantle/request/QueueAccess.js")
 const {find, one, rows, call, uncheckedCall, denied, access, ms} = lib
 
 const ROUTE = "mantle.request.support.ServiceRoute",
@@ -35,6 +36,7 @@ const ROUTE = "mantle.request.support.ServiceRoute",
     PARTY = "mantle.request.RequestParty",
     CATEGORY = "mantle.request.RequestCategory",
     PROFILE = "mantle.request.support.CaseProfile",
+    CASE = "mantle.request.support.CaseRequest",
     MESSAGE = "moqui.basic.email.EmailMessage",
     REQUEST_MAIL = "mantle.request.RequestEmailMessage",
     COMM = "mantle.party.communication.CommunicationEvent",
@@ -1066,37 +1068,55 @@ function logCall(p) {
 }
 
 // ===== held requests (design ChannelRouting; F62) =====
-// The requests held in the organization's queues: Submitted, in a service queue, with no case profile, newest first.
-function heldRequests(organizationPartyIds, limit = 50) {
-    const queueIds = Array.from(
-        find(CATEGORY)
-            .condition("ownerPartyId", "in", organizationPartyIds.length ? organizationPartyIds : ["_NONE_"])
-            .selectField("requestCategoryId")
-            .list()
-    )
+// A held request is Submitted in a service queue with no case profile. The caller names the queues whose held requests it shows.
+const submittedIn = (entity, queueIds) =>
+    find(entity).condition("requestCategoryId", "in", queueIds).condition("statusId", "ReqSubmitted")
+const heldCount = queueIds => (queueIds.length ? submittedIn(REQUEST, queueIds).count() - submittedIn(CASE, queueIds).count() : 0)
+// The requests held in the queues, newest first, however many new cases came in after them
+function heldRequests(queueIds, limit = 50) {
+    const wanted = Math.min(limit, heldCount(queueIds))
+    const held = []
+    for (let offset = 0; held.length < wanted; offset += 100) {
+        const page = Array.from(submittedIn(REQUEST, queueIds).orderBy("-requestDate,requestId").offset(offset).limit(100).list())
+        if (!page.length) break
+        const requestIds = page.map(row => row.requestId)
+        const caseIds = new Set(
+            Array.from(find(PROFILE).condition("requestId", "in", requestIds).selectField("requestId").list()).map(
+                row => row.requestId
+            )
+        )
+        held.push(...page.filter(row => !caseIds.has(row.requestId)))
+    }
+    return held.slice(0, wanted)
+}
+// The organization's restricted queues that have ended: what is held in one waits until it is current again, as nobody may work in
+// it and Projects does not triage it (QueueAccess.js). An ended queue that was open is Projects' to triage.
+const endedHeldQueueIds = organizationPartyId =>
+    queueAccess
+        .restrictedQueues()
+        .filter(
+            row => !row.queue && one(CATEGORY, {requestCategoryId: row.requestCategoryId})?.ownerPartyId === organizationPartyId
+        )
         .map(row => row.requestCategoryId)
-        .filter(id => cases.queueOf(id))
-    if (!queueIds.length) return []
-    return Array.from(
-        find(REQUEST)
-            .condition("requestCategoryId", "in", queueIds)
-            .condition("statusId", "ReqSubmitted")
-            .orderBy("-requestDate")
-            .limit(limit * 2)
-            .list()
-    )
-        .filter(row => !one(PROFILE, {requestId: row.requestId}))
-        .slice(0, limit)
+// Whether the user may decide what is held in a queue: one they may work in, as for every change of a case. What is held in
+// another (a restricted queue is its team's alone) is not theirs to read either.
+function decidesHeldIn(requestCategoryId) {
+    const queue = cases.queueOf(requestCategoryId)
+    return !!queue && queueAccess.canWork(queue.queue, queue.organizationPartyId)
 }
 // review#HeldRequest: accept a held request as a case (its sender, or the customer given, the customer: the sender takes the
-// Customer role when it is neither staff nor another organization's), or dismiss it (Cancelled). Needs SUPPORT_CASE_EDIT and
-// the queue's organization; refuses a request that is not held (NOT_HELD).
+// Customer role when it is neither staff nor another organization's), or dismiss it (Cancelled). Needs SUPPORT_CASE_EDIT, the
+// queue's organization and a queue the user may work in; refuses a request that is not held (NOT_HELD).
 function reviewHeld(p) {
     cases.requirePermission("SUPPORT_CASE_EDIT")
     const request = find(REQUEST, {requestId: p.requestId}).forUpdate(true).one()
     const queue = request ? cases.queueOf(request.requestCategoryId) : null
-    if (!queue) denied("RECORD_UNAVAILABLE", "Request " + (p.requestId || "") + " is not available")
+    // the same words for one that is not there, so that they do not tell what a restricted queue holds
+    const unavailable = () =>
+        denied("RECORD_UNAVAILABLE", "Request " + (p.requestId || "") + " is not available: who may work in its queue decides it")
+    if (!queue) unavailable()
     const organizationPartyId = cases.requireOrganization(queue.organizationPartyId)
+    if (!decidesHeldIn(request.requestCategoryId)) unavailable()
     if (one(PROFILE, {requestId: request.requestId}) || request.statusId !== "ReqSubmitted")
         denied("NOT_HELD", "Request " + request.requestId + " is not held for review")
     if (p.decision === "dismiss") {
@@ -1164,6 +1184,9 @@ const operations = {saveRoute, previewRoute, mailIntake, createToken, removeToke
     routeFor,
     routeText,
     heldRequests,
+    heldCount,
+    endedHeldQueueIds,
+    decidesHeldIn,
     siteOrganizations,
     endSiteRoutes,
     automaticReason,

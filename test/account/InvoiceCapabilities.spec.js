@@ -151,6 +151,20 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
     when() {
         login("john.doe")
         ec.artifactExecution.disableAuthz()
+        // an administrator who works for the organization may approve and open it, by no grant of its own to open it
+        const administratorId = f.org + "_ADMIN"
+        for (const [name, fields] of [
+            ["create#mantle.party.Party", {partyId: administratorId, partyTypeEnumId: "PtyPerson"}],
+            ["create#moqui.security.UserAccount", {userId: administratorId, username: administratorId, partyId: administratorId}],
+            ["create#moqui.security.UserGroupMember", {userId: administratorId, userGroupId: "ADMIN", fromDate: 0}],
+            [
+                "create#mantle.party.PartyRelationship",
+                {fromPartyId: administratorId, toPartyId: f.org, relationshipTypeEnumId: "PrtEmployee", fromDate: 0}
+            ]
+        ])
+            helper().call(name, fields)
+        // the bills' editor may approve too, and may not open a customer's invoice
+        helper().call("create#moqui.security.UserGroupPermission", {userGroupId: f.users.ap, userPermissionId: "INVOICE_APPROVE", fromDate: 0})
         const ruleId = ec.service
             .sync()
             .name("create#mantle.approval.ApprovalPolicy")
@@ -172,7 +186,23 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 action: "finalize",
                 lastUpdatedStamp: read.lastUpdatedStamp
             })
+            // its editor asks for the approval: the approvers who may open it are told, once however often it is asked, until
+            // it is decided
+            const ask = () => native("request#InvoiceApproval", {invoiceId: invoice.invoiceId, lastUpdatedStamp: read.lastUpdatedStamp})
+            ask()
+            const {notifiedCount} = ask()
+            const told = () =>
+                helper()
+                    .lib.rows("moqui.security.user.NotificationMessage", {topic: "InvoiceApproval", recordId: invoice.invoiceId})
+                    .flatMap(row =>
+                        helper().lib.rows("moqui.security.user.NotificationMessageUser", {notificationMessageId: row.notificationMessageId})
+                    )
+                    .filter(row => !row.viewedDate)
+                    .map(row => row.userId)
+            const waiting = told()
+            const capabilities = read.capabilities
             login(f.users.approve)
+            const approverId = ec.user.userId
             read = native("get#InvoiceCapabilities", {invoiceId: invoice.invoiceId})
             const approved = native("change#InvoiceState", {
                 invoiceId: invoice.invoiceId,
@@ -180,7 +210,7 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 lastUpdatedStamp: read.lastUpdatedStamp,
                 operationKey: "spec-invcap-rule-approve"
             })
-            return {capabilities: read.capabilities, refused, approved}
+            return {capabilities, refused, waiting, notifiedCount, approvers: [approverId, administratorId], approved, decided: told()}
         } finally {
             login("john.doe")
             ec.artifactExecution.disableAuthz()
@@ -192,8 +222,9 @@ feature("a receivable a rule of its kind applies to waits for its approval at fi
                 .call()
         }
     },
-    then({capabilities, refused, approved}) {
-        capabilities.approvalRequired == true
+    then({capabilities, refused, waiting, notifiedCount, approvers, approved, decided}) {
+        capabilities.approvalRequired == true && capabilities.canRequestApproval == true
+        waiting.sort().join() == approvers.sort().join() && notifiedCount == 2 && decided.length == 0
         refused.includes("APPROVAL_REQUIRED")
         approved.statusId == "InvoiceFinalized"
     }

@@ -473,7 +473,7 @@ feature("a checkout's store-news choice is a request of the audience: pending at
         r.requests
             .map(q => q.statusId)
             .sort()
-            .join() === "SrsAccepted,SrsPending"
+            .join() === "SrsAccepted,SrsAccepted"
         r.grant0.sourceEnumId === "PcsCheckout"
     }
 })

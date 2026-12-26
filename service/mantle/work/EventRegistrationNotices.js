@@ -18,6 +18,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const places = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
 const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
+const calledOff = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js")
 const templates = () => ec.resource.script("component://mr-mantle/service/mantle/party/MessageTemplates.js")
 const externalAccess = () => ec.resource.script("component://mr-mantle/service/mantle/party/ExternalAccess.js")
 const {find, one, rows, call, ms} = lib
@@ -209,7 +210,7 @@ function runNotices(p) {
             )
             if (!schedules.length) continue
             const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
-            if (!workEffort || workEffort.statusId === "WeCancelled") continue
+            if (!workEffort || setup().isCalledOff(workEffort, offer)) continue
             const occurrence = setup().occurrenceOf(workEffort, ms(offer.occurrenceStart))
             const start = occurrence?.start ?? ms(offer.occurrenceStart)
             const end = occurrence?.end ?? ms(offer.occurrenceEnd)
@@ -285,6 +286,11 @@ const MESSAGES = {
         "Your payment for {title} arrived after the places were released, so no place was taken. The organizer will refund it or offer a place."
     ],
     cancelled: ["Your registration is cancelled", "Your registration for {title} on {when} is cancelled."],
+    // cancelled with its event (cancel#EventRegistrations), in place of the one above
+    eventCancelled: [
+        "The event does not take place",
+        "{title} on {when} does not take place. Your registration for it is cancelled."
+    ],
     offered: [
         "A place is yours",
         "A place for {title} on {when} came free from the waitlist. Complete your registration before {holdEnd} to keep it."
@@ -334,7 +340,7 @@ function buildDelivery(p) {
     if (!offer || offer.organizationPartyId !== delivery.organizationPartyId)
         return {suppress: "The registration is not available"}
     const facts = eventFacts(offer)
-    if (facts.workEffort?.statusId === "WeCancelled" && kind !== "cancelled") return {suppress: "The event is cancelled"}
+    if (kind !== "cancelled" && setup().isCalledOff(facts.workEffort, offer)) return {suppress: "The event is cancelled"}
     const values = {title: facts.title, when: facts.when}
     const lines = []
     let subject, intro
@@ -366,7 +372,9 @@ function buildDelivery(p) {
         if (link) lines.push({label: L("Complete your registration"), url: link})
     } else if (kind === "cancelled") {
         if (row.statusId !== "EvrCancelled") return {suppress: "The place is not cancelled"}
-        ;[subject, intro] = MESSAGES.cancelled
+        // a date that had begun when it was called off may have been held, so its places are only said to be cancelled
+        ;[subject, intro] =
+            row.eventCancelled === "Y" && calledOff().notHeld(offer) ? MESSAGES.eventCancelled : MESSAGES.cancelled
         if (row.refundStatusId === "ErfRequested" || row.refundStatusId === "ErfPending")
             lines.push({
                 label: L("Refund"),

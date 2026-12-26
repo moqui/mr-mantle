@@ -76,6 +76,7 @@ spec({
                 ownerPartyId: orgA,
                 contactMechTypeEnumId: "CmtEmailAddress"
             })
+            lib.staffAccept(listId)
         })
     },
     cleanupSpec() {

@@ -38,7 +38,7 @@ const closedStatuses = ["ReqCompleted", "ReqCancelled"]
 const openStatuses = ["ReqSubmitted", "ReqReviewed", "ReqInProgress", "ReqWaitingCustomer", "ReqOnHold"]
 const visibilities = ["SqvOrganization", "SqvTeam", "SqvRestricted"]
 
-const {blank, textOrNull: text} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
+const {blank, textOrNull: text, statusText} = ec.resource.script("component://framework/service/org/moqui/ScriptLib.js")
 const yn = (value, fallback = "N") => (value === true || value === "Y" || value === "true" ? "Y" : blank(value) ? fallback : "N")
 const now = () => ec.user.nowTimestamp
 const listOf = value =>
@@ -951,6 +951,7 @@ function saveType(p) {
     } else if (serviceEnabled === "Y") denied("QUEUE_REQUIRED", "A service-enabled type needs its default queue")
     if (!blank(p.defaultPriority) && !(Number(p.defaultPriority) >= 1 && Number(p.defaultPriority) <= 9))
         denied("PRIORITY_INVALID", "A priority is 1 (highest) to 9 (lowest)")
+    if (p.caseWorkflowId) requireWorkflow(p.caseWorkflowId, replaced?.caseWorkflowId)
     const serviceRequestTypeId = startRow(
         TYPE,
         "serviceRequestTypeId",
@@ -971,11 +972,19 @@ function saveType(p) {
     )
     return {serviceRequestTypeId}
 }
-// A case workflow is a StatusFlow of the Request statuses other than the system's Default flow (M9).
-function requireWorkflow(caseWorkflowId) {
-    const flow =
-        caseWorkflowId && caseWorkflowId !== "Default" ? one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}) : null
-    if (flow?.statusTypeId !== "Request") denied("WORKFLOW_UNKNOWN", (caseWorkflowId || "") + " is not a case workflow")
+// Whether a StatusFlow is a case workflow (M9): one of the Request statuses that save#CaseWorkflow made (managedBy), or the default one. One
+// made before StatusFlow.managedBy was there is known by its moves or labels. A copy made in Tools has neither, and is none: its cases would
+// have the default workflow's moves here and its own in the engine.
+function isWorkflow(flow) {
+    if (flow?.statusTypeId !== "Request" || flow.statusFlowId === "Default") return false
+    if (flow.managedBy) return flow.managedBy === "mr-mantle"
+    return [TRANSITION, MAPPING].some(entity => Number(find(entity, {caseWorkflowId: flow.statusFlowId}).limit(1).count()) > 0)
+}
+// Refuses what is no case workflow. current is the one that a setting has now: it may stay, whatever flow it is.
+function requireWorkflow(caseWorkflowId, current) {
+    if (current && caseWorkflowId === current) return
+    if (!isWorkflow(caseWorkflowId ? one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}) : null))
+        denied("WORKFLOW_UNKNOWN", (caseWorkflowId || "") + " is not a case workflow")
 }
 // The moves a workflow's StatusFlow allows the engine (M9): its current CaseTransition rows (the rows transitionFor reads,
 // so a move dated later does not count yet); from every status with no current move of its own, the Default flow's moves,
@@ -994,6 +1003,9 @@ function flowMoves(workflowId) {
     return moves
 }
 function syncFlow(workflowId) {
+    // a workflow made before managedBy was there gets it with its next move, so Tools' Status flows leaves it from then
+    if (!one("moqui.basic.StatusFlow", {statusFlowId: workflowId})?.managedBy)
+        call("update#moqui.basic.StatusFlow", {statusFlowId: workflowId, managedBy: "mr-mantle"})
     const wanted = flowMoves(workflowId)
     for (const row of rows("moqui.basic.StatusFlowTransition", {statusFlowId: workflowId}))
         if (!wanted.delete(row.statusId + ">" + row.toStatusId))
@@ -1009,7 +1021,8 @@ function syncFlow(workflowId) {
             statusFlowId: workflowId,
             statusId,
             toStatusId,
-            transitionName: base?.transitionName || null
+            // as it was typed: a script's read gives it in the user's language
+            transitionName: base?.getOriginalDbValue("transitionName") || null
         })
     }
 }
@@ -1058,7 +1071,8 @@ function saveWorkflow(p) {
         call("create#moqui.basic.StatusFlow", {
             statusFlowId: caseWorkflowId,
             statusTypeId: "Request",
-            description: text(p.description)
+            description: text(p.description),
+            managedBy: "mr-mantle"
         })
         // a new workflow moves as the default one until it has moves of its own
         syncFlow(caseWorkflowId)
@@ -1066,7 +1080,7 @@ function saveWorkflow(p) {
     requireWorkflow(caseWorkflowId)
     if (!p.statusId || !p.toStatusId) return {caseWorkflowId, caseTransitionId: null}
     if (!one("moqui.basic.StatusFlowTransition", {statusFlowId: "Default", statusId: p.statusId, toStatusId: p.toStatusId}))
-        denied("STATUS_FLOW_MISSING", "A request does not move from " + p.statusId + " to " + p.toStatusId)
+        denied("STATUS_FLOW_MISSING", "A request does not move from " + statusText(p.statusId) + " to " + statusText(p.toStatusId))
     const keys = {caseWorkflowId, statusId: p.statusId, toStatusId: p.toStatusId}
     if (p.end === true || p.end === "Y" || p.end === "true") {
         for (const row of currentRows(TRANSITION, keys)) {
@@ -1076,6 +1090,8 @@ function saveWorkflow(p) {
         syncFlow(caseWorkflowId)
         return {caseWorkflowId, caseTransitionId: null}
     }
+    // a need that is not given stays as the move has it: whoever adds a move by its arrow may not have seen that it is there
+    p = lib.keepUnsent(p, currentRow(TRANSITION, keys, p.fromDate || now()), ["resolutionRequired", "reasonRequired", "manageRequired"])
     const caseTransitionId = startRow(
         TRANSITION,
         "caseTransitionId",
@@ -1109,7 +1125,7 @@ function saveDefaults(p) {
         if (!queue || queue.organizationPartyId !== organizationPartyId)
             denied("QUEUE_UNAVAILABLE", "The default queue must be a service queue of the organization")
     }
-    if (p.caseWorkflowId) requireWorkflow(p.caseWorkflowId)
+    if (p.caseWorkflowId) requireWorkflow(p.caseWorkflowId, replaced?.caseWorkflowId)
     const days = blank(p.reopenWindowDays) ? 14 : Number(p.reopenWindowDays)
     if (!(days >= 0 && days <= 365)) denied("DAYS_INVALID", "The reopen window is 0 to 365 days")
     const servicePolicyId = startRow(
@@ -1353,6 +1369,7 @@ const operations = {
     caseFlowOf,
     // for Customer Service's settings
     changesWorkflows,
+    isWorkflow,
     caseOf,
     opens,
     policyOf,

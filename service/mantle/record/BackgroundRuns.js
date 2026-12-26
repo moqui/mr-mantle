@@ -10,6 +10,15 @@ const expand = (template, values) => ec.resource.expand(template, "", values)
 const script = path => ec.resource.script("component://mr-mantle/service/mantle/" + path)
 const rowsKept = "What it had done was kept: start it again for the rest."
 
+// Who of an import's or a merge's people were asked to confirm by the list's message, and why the others who wait were not.
+const asked = out => [
+    out.askedCount
+        ? expand("${count} are asked to confirm by email; the messages go out over the next minutes", {count: out.askedCount})
+        : null,
+    out.notAskedCount
+        ? expand("${count} wait and were not asked. ${why}", {count: out.notAskedCount, why: out.notAskedText})
+        : null
+]
 // service; entity and field: the record it is for, by the parameter that names it (one run at a time for each); title: what its
 // notification calls it; check: refuses at once what the service would refuse at once, and changes nothing; told: what it did,
 // {message, problems}; lost: what a run whose server stopped left behind; release: what lets such a run be started again.
@@ -43,6 +52,7 @@ const kinds = {
                         skipped: out.skippedCount
                     }
                 ),
+                ...asked(out),
                 out.failedCount ? expand("${failed} failed: retry them", {failed: out.failedCount}) : null
             ],
             problems: out.failedCount > 0
@@ -67,6 +77,7 @@ const kinds = {
                         skipped: out.skippedCount
                     }
                 ),
+                ...asked(out),
                 out.archivedCount ? expand("${count} lists archived", {count: out.archivedCount}) : null,
                 out.archiveRefusals?.length
                     ? expand("Not archived: ${lists}", {
@@ -77,6 +88,46 @@ const kinds = {
             problems: out.archiveRefusals?.length > 0
         }),
         lost: "What it had done was kept: preview the merge again for the rest."
+    },
+    EventCancellation: {
+        service: "mantle.work.EventRegistrationServices.cancel#EventRegistrations",
+        entity: "mantle.work.registration.RegistrationEvent",
+        field: "workEffortId",
+        title: "Registrations of a cancelled event",
+        check: p => script("work/EventRegistrationsCalledOff.js").execute("checkCancel", p),
+        told: out => ({
+            message: [
+                expand("${cancelled} registrations cancelled", {cancelled: out.cancelledCount}),
+                out.refundCount ? expand("${refunds} refunds handed to Accounting", {refunds: out.refundCount}) : null,
+                out.refundFailedCount
+                    ? expand("${count} refunds failed: their registrations are cancelled, and Accounting finishes the refunds", {
+                          count: out.refundFailedCount
+                      })
+                    : null,
+                out.attendedCount
+                    ? expand("${count} checked in to a date that had begun: their registrations are left as they are", {
+                          count: out.attendedCount
+                      })
+                    : null,
+                out.restored
+                    ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
+                          left: out.leftCount
+                      })
+                    : null,
+                ...Array.from(out.failures || [])
+                    .slice(0, 20)
+                    .map(failure =>
+                        expand("Not cancelled: ${name} (${registration}): ${message}", {
+                            name: failure.name,
+                            registration: failure.registrationId,
+                            message: failure.message
+                        })
+                    ),
+                out.failedCount > 20 ? expand("and ${count} more not cancelled", {count: out.failedCount - 20}) : null
+            ],
+            problems: out.failedCount > 0 || out.refundFailedCount > 0 || !!out.restored
+        }),
+        lost: rowsKept
     },
     ReviewCycle: {
         service: "mantle.humanres.ReviewServices.start#Cycle",

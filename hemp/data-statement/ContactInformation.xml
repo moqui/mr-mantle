@@ -27,6 +27,15 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="designs" ref="story/ShopOnline#akzxh"/>
         <link type="implements" artifact="entity:mantle.party.contact.PartyContactMech"/>
     </statement>
+    <statement id="d3kpv">
+        <text>An employee's private contact information, birth date and gender are shown only to them and to HR of their
+            employer.</text>
+        <link type="designs" ref="story/ManageParties#a1qye"/>
+        <link type="designs" ref="story/ManageParties#av421"/>
+        <link type="implements" artifact="field:mantle.party.Person.birthDate"/>
+        <link type="implements" artifact="field:mantle.party.Person.gender"/>
+        <link type="code" file="service/mantle/party/PersonPrivacy.js"/>
+    </statement>
     <statement id="dkc3e">
         <text>Changed contact information is a new one that names the one it replaces, so what was used before stays
             readable.</text>

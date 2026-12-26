@@ -492,9 +492,13 @@ feature("a reopened order makes no second next order and its completion counts o
         call("update#mantle.work.effort.WorkEffort", {workEffortId: first, statusId: "WeInProgress"})
         const again = finish(first)
         const third = generate(state.planner, {maintenanceScheduleId: id}).results[0]
-        return {id, first, completedAt, second, again, third, made: occurrences(id), count: orders(id).length}
+        // the open order is for the next due date, which is not skipped then
+        const history = as(state.planner, S + "find#MaintenanceOccurrences", {maintenanceScheduleId: id})
+        const skipped = as(state.planner, S + "reconcile#MaintenanceSchedule", {maintenanceScheduleId: id, action: "skip", changeReason: "Spec"})
+        return {id, first, completedAt, second, again, third, history, skipped, made: occurrences(id), count: orders(id).length}
     },
-    then({first, completedAt, second, again, third, made, count}) {
+    then({first, completedAt, second, again, third, history, skipped, made, count}) {
+        history.openWorkEffortId == second.workEffortId && history.openWorkForDue == true && skipped == "WORK_OPEN"
         second.outcome == "generated"
         second.workEffortId != first
         again.statusId == "WeComplete"
@@ -606,7 +610,7 @@ feature("a skip and a correction keep their reasons; a reader and another organi
         skippedRow.decisionReason == "Room under renovation"
         history.occurrenceList.some(row => row.statusText == "Skipped")
         history.occurrenceList.some(row => row.statusText == "Completed (catch-up)" && row.timelinessText == "Late")
-        history.workList.length == 1
+        history.workList.length == 1 && history.openWorkForDue == false
         reader == "PERMISSION_DENIED"
         foreign.results[0].outcome == "failed" && foreign.results[0].code == "RECORD_UNAVAILABLE"
         foreignReconcile == "RECORD_UNAVAILABLE"

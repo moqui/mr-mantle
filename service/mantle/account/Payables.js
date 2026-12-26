@@ -725,19 +725,24 @@ function organizationUsers(permission, organizationPartyId) {
     return accounts.filter(row => members.has(row.partyId)).map(row => row.userId)
 }
 // Send an approval notification about a bill (or another record: recordEntityName, recordId) to the organization's users
-// who may decide it.
+// who may decide it. notifiedCount: how many they are.
 function notify(p) {
-    // a list of permissions: those who have each of them
-    const users = [p.permission].flat().map(permission => organizationUsers(permission, p.organizationPartyId))
+    // a list of permissions: those whose groups are granted the first, and of them who holds each other one, and of an entry
+    // that is a list itself any one, as the access rules answer it (Access.js heldBy: an administrator holds every one)
+    const [first, ...others] = [p.permission].flat()
+    const userIds = others.reduce(
+        (held, entry) => lib.access.heldBy(held, [entry].flat()),
+        organizationUsers(first, p.organizationPartyId)
+    )
     const notification = ec
         .makeNotificationMessage()
         .topic(p.topic)
         .message(p.message)
         .record(p.recordEntityName || I, p.recordId || p.invoiceId)
         .actorUserId(ec.user.userId)
-        .userIds(users[0].filter(userId => users.every(list => list.includes(userId))))
+        .userIds(userIds)
     notification.send()
-    return {notificationMessageId: notification.getNotificationMessageId()}
+    return {notificationMessageId: notification.getNotificationMessageId(), notifiedCount: userIds.length}
 }
 // A decision clears its notifications: each recipient's copy of the topic's messages about the bill (about the hold, when
 // one is named; or about another record: recordEntityName, recordId) is marked read, so the Approvals lists empty.

@@ -141,6 +141,9 @@
         confirmation link of each attempt -->
     <moqui.basic.Enumeration enumId="MdsrcSubscriptionVerify" description="Subscription verification" sequenceNum="40"
             enumTypeId="MessageDeliverySource" enumCode="mantle.marketing.MarketingPortalServices.build#VerificationDelivery"/>
+    <!-- and of the notice to who joins or leaves a list whose policy names a template for it (SubscriptionMessages.js) -->
+    <moqui.basic.Enumeration enumId="MdsrcSubscriptionNotice" description="List subscription notice" sequenceNum="41"
+            enumTypeId="MessageDeliverySource" enumCode="mantle.marketing.AudienceServices.build#MembershipNotice"/>
     <!-- ===== end of Marketing P7 ===== -->
 
     <!-- ===== Marketing P8: sends and the composer (impl-marketing P8; design-marketing §5 Compose TestSend, §18 Test message) ===== -->

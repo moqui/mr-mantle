@@ -25,6 +25,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.public.SiteServices.set#Membership"/>
     <link type="implements" artifact="service:mantle.public.SiteServices.set#SiteRole"/>
     <link type="implements" artifact="service:mantle.party.ExternalAccessServices.invite#Contact"/>
+    <link type="implements" artifact="service:mantle.party.ExternalAccessServices.find#Contacts"/>
+    <link type="implements" artifact="service:mantle.party.ExternalAccessServices.end#Contact"/>
     <link type="code" file="service/mantle/forum/Forum.js"/>
     <trigger>Someone with an account joins a site, or uses an invitation.</trigger>
     <step id="t0097"><text>Ask for a confirmed address.</text></step>
@@ -36,5 +38,7 @@ along with this software (see the LICENSE.md file). If not, see
         that.</text></step>
     <step id="tlbbe"><text>With an invitation for a customer or supplier, make them a contact of that
         organization.</text></step>
+    <step id="tq5ce"><text>Show who has access that way to those who may invite, and end it for one of them when they
+        ask: the links they made to its records end too.</text></step>
     <step id="tmtp7"><text>Never let a site lose its last owner.</text></step>
 </process-outline>

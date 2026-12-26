@@ -1,6 +1,7 @@
 // Manufacturing P2's method services (impl-manufacturing P2): operation templates and their dated instructions, copying
 // them into a routing, the release request and its notices, a BOM consuming at the routing's second operation, the
-// validation's cycle and overlapping window, the clone, and the BOM and routing CSV imports. Its own organization, users in
+// validation's cycle and overlapping window, the clone, and the BOM and routing CSV imports; and the operations of a draft
+// placed and linked as the lanes of a routing do it (store#RoutingOperation place, linkAction). Its own organization, users in
 // spec-local groups holding the Moqui permissions, products and work center; nothing from BOSS.
 const S = "mantle.product.BomServices.",
     R = "mantle.work.RoutingServices."
@@ -91,13 +92,18 @@ spec({
                     productTypeEnumId: type,
                     amountUomId: "OTH_ea"
                 })
-            call("create#mantle.facility.Facility", {
-                facilityId: "MTT_CENTER",
-                facilityName: "Template line",
-                ownerPartyId: ORG,
-                facilityTypeEnumId: "FcTpWarehouse"
-            })
-            call("create#mantle.work.production.WorkCenter", {facilityId: "MTT_CENTER", changeReason: "Spec line"})
+            for (const [facilityId, facilityName] of [
+                ["MTT_CENTER", "Template line"],
+                ["MTT_BENCH", "Bench"]
+            ]) {
+                call("create#mantle.facility.Facility", {
+                    facilityId,
+                    facilityName,
+                    ownerPartyId: ORG,
+                    facilityTypeEnumId: "FcTpWarehouse"
+                })
+                call("create#mantle.work.production.WorkCenter", {facilityId, changeReason: "Spec line"})
+            }
         })
     },
     cleanup() {
@@ -408,5 +414,281 @@ feature("a clone copies the released method as drafts; CSV imports apply the goo
         routes.failedCount == 1
         list("mantle.work.effort.WorkEffort", {parentWorkEffortId: routes.versionRows[0].recordId}).length == 2
         reader.error.includes("edit authority")
+    }
+})
+// the lanes routing: Saw 10, Drill 20, Glue 21, each a draft, and calls of an engineer on it with the revision just read
+let lanesId, saw, drill, glue
+const lanesDetail = (p = {}) => call(R + "get#RoutingDetail", Object.assign({workEffortId: lanesId}, p))
+const drawn = p =>
+    invoke(
+        R + "store#RoutingOperation",
+        Object.assign({expectedRevision: lanesDetail().expectedRevision, changeReason: "Drawn"}, p)
+    )
+const orderOf = detail => detail.nextOperationRows.map(o => o.workEffortName + " " + o.sequenceNum).join(", ")
+const approveLanes = () =>
+    as("mtt_approver", () =>
+        invoke(R + "release#RoutingDraft", {
+            workEffortId: lanesId,
+            expectedRevision: lanesDetail().expectedRevision,
+            changeReason: "Lanes approved"
+        })
+    )
+feature("a draft's operation takes a work center and a place in the sequence; what stays as it is writes nothing", {
+    when() {
+        return as("mtt_engineer", () => {
+            lanesId = call(R + "store#Routing", {organizationPartyId: ORG, workEffortName: "Lanes", changeReason: "New"}).routing
+                .workEffortId
+            const add = (workEffortName, sequenceNum) =>
+                call(R + "store#RoutingOperation", {
+                    workEffortId: lanesId,
+                    workEffortName,
+                    sequenceNum,
+                    estimatedWorkTime: 2,
+                    methodWorkCenterId: "MTT_CENTER",
+                    changeReason: "New"
+                }).operationWorkEffortId
+            saw = add("Saw", 10)
+            drill = add("Drill", 20)
+            glue = add("Glue", 21)
+            const start = lanesDetail()
+            const same = drawn({
+                operationWorkEffortId: drill,
+                place: true,
+                previousOperationId: saw,
+                methodWorkCenterId: "MTT_CENTER"
+            })
+            const kept = lanesDetail().expectedRevision === start.expectedRevision
+            const center = drawn({
+                operationWorkEffortId: drill,
+                place: true,
+                previousOperationId: saw,
+                methodWorkCenterId: "MTT_BENCH"
+            })
+            const last = drawn({operationWorkEffortId: saw, place: true, previousOperationId: glue})
+            const first = drawn({operationWorkEffortId: glue, place: true, previousOperationId: null, methodWorkCenterId: ""})
+            // no number is free between Glue 10 and a Drill put at 11: Drill goes up by one
+            call(R + "store#RoutingOperation", {operationWorkEffortId: drill, sequenceNum: 11, changeReason: "Close"})
+            const between = drawn({operationWorkEffortId: saw, place: true, previousOperationId: glue})
+            const stale = drawn({operationWorkEffortId: saw, place: true, expectedRevision: start.expectedRevision})
+            const blind = drawn({operationWorkEffortId: saw, place: true, expectedRevision: null})
+            const unexplained = drawn({operationWorkEffortId: saw, place: true, changeReason: ""})
+            const elsewhere = drawn({operationWorkEffortId: saw, place: true, previousOperationId: weldId})
+            const notCenter = drawn({
+                operationWorkEffortId: saw,
+                place: true,
+                previousOperationId: glue,
+                methodWorkCenterId: "MTT_NONE"
+            })
+            const reader = as("mtt_reader", () => ({
+                refused: drawn({operationWorkEffortId: saw, place: true}),
+                detail: lanesDetail()
+            }))
+            return {
+                start,
+                same,
+                kept,
+                center,
+                last,
+                first,
+                between,
+                stale,
+                blind,
+                unexplained,
+                elsewhere,
+                notCenter,
+                reader,
+                end: lanesDetail()
+            }
+        })
+    },
+    then({start, same, kept, center, last, first, between, stale, blind, unexplained, elsewhere, notCenter, reader, end}) {
+        orderOf(start) == "Saw 10, Drill 20, Glue 21"
+        start.placeAllowed == true
+        same.error == ""
+        same.changed == false
+        kept == true
+        center.error == ""
+        center.nextOperationRows[1].methodWorkCenterId == "MTT_BENCH"
+        center.nextOperationRows[1].estimatedWorkTime == 2
+        orderOf(center) == "Saw 10, Drill 20, Glue 21"
+        orderOf(last) == "Drill 20, Glue 21, Saw 31"
+        // a place alone keeps the work center
+        last.nextOperationRows[2].methodWorkCenterId == "MTT_CENTER"
+        orderOf(first) == "Glue 10, Drill 20, Saw 31"
+        first.nextOperationRows[0].methodWorkCenterId == null
+        orderOf(between) == "Glue 10, Saw 11, Drill 12"
+        stale.error.includes("changed")
+        blind.error.includes("expected revision")
+        unexplained.error.includes("change reason")
+        elsewhere.error.includes("not in this routing")
+        notCenter.error != ""
+        reader.refused.error.includes("edit authority")
+        reader.detail.placeAllowed == false
+        reader.detail.nextOperationRows.length == 3
+        reader.detail.nextOperationRows[0].estimatedWorkTime === undefined
+        orderOf(end) == orderOf(between)
+    }
+})
+feature("an arrow is one predecessor more or less; one that makes a loop is refused, in the operation's form too", {
+    when() {
+        return as("mtt_engineer", () => {
+            const link = (operationWorkEffortId, predecessorWorkEffortId, linkAction = "add") =>
+                drawn({operationWorkEffortId, predecessorWorkEffortId, linkAction})
+            const order = link(drill, saw, "remove")
+            const added = link(saw, glue),
+                second = link(drill, saw),
+                again = link(drill, saw)
+            const loop = link(glue, drill),
+                self = link(glue, glue)
+            const form = invoke(R + "store#RoutingOperation", {
+                operationWorkEffortId: glue,
+                methodPredecessorIds: drill,
+                changeReason: "Loop"
+            })
+            const foreign = link(drill, weldId),
+                other = link(drill, glue, "turn")
+            const removed = link(drill, saw, "remove")
+            // a draft from before the check, or a data load: Glue is in two loops, and each arrow of them can be taken away
+            const loops = [
+                [glue, saw],
+                [glue, drill],
+                [drill, glue]
+            ]
+            for (const [workEffortId, predecessorWorkEffortId] of loops)
+                call("create#mantle.work.method.WorkEffortMethodPredecessor", {workEffortId, predecessorWorkEffortId})
+            const looped = call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
+            const untied = loops.map(([operation, predecessor]) => link(operation, predecessor, "remove").error)
+            return {
+                order,
+                added,
+                second,
+                again,
+                loop,
+                self,
+                form,
+                foreign,
+                other,
+                removed,
+                looped,
+                untied,
+                valid: call(R + "validate#RoutingDraft", {workEffortId: lanesId}).valid
+            }
+        })
+    },
+    then({order, added, second, again, loop, self, form, foreign, other, removed, looped, untied, valid}) {
+        const waits = detail => detail.nextOperationRows.map(o => o.methodPredecessorIds || "").join("|")
+        order.error.includes("not a predecessor")
+        waits(added) == "|" + glue + "|"
+        waits(second) == "|" + glue + "|" + saw
+        again.changed == false
+        loop.error.includes("wait for itself")
+        self.error.includes("wait for itself")
+        form.error.includes("wait for itself")
+        foreign.error.includes("not in this routing")
+        other.error.includes("Add or remove")
+        waits(removed) == "|" + glue + "|"
+        looped == false
+        untied.join("|") == "||"
+        valid == true
+    }
+})
+feature("nothing drawn changes a routing whose release is requested, nor an operation as released", {
+    when() {
+        const place = p => as("mtt_engineer", () => drawn(Object.assign({place: true, previousOperationId: drill}, p)))
+        const requested = as("mtt_engineer", () => {
+            // Glue 10, Drill 11, Saw 12: no number is free between Glue and Drill
+            for (const [operationWorkEffortId, sequenceNum] of [
+                [drill, 11],
+                [saw, 12]
+            ])
+                call(R + "store#RoutingOperation", {operationWorkEffortId, sequenceNum, changeReason: "Close"})
+            call(R + "request#RoutingRelease", {workEffortId: lanesId, changeReason: "Ready"})
+            return lanesDetail()
+        })
+        const waiting = place({operationWorkEffortId: saw}),
+            waitingArrow = place({operationWorkEffortId: drill, place: false, linkAction: "add", predecessorWorkEffortId: glue})
+        const released = approveLanes()
+        const standards = () =>
+            list("mantle.work.method.RoutingOperationStandard", {routingWorkEffortId: lanesId}).map(row => row.getMap())
+        const before = JSON.stringify(standards())
+        const whole = place({operationWorkEffortId: saw})
+        // Saw's standards staged: Saw can move, Glue and Drill stay as released
+        as("mtt_engineer", () => call(R + "store#RoutingOperation", {operationWorkEffortId: saw, changeReason: "Stage"}))
+        const other = place({operationWorkEffortId: glue}),
+            arrow = place({operationWorkEffortId: drill, place: false, linkAction: "add", predecessorWorkEffortId: saw}),
+            pushed = place({operationWorkEffortId: saw, previousOperationId: glue})
+        // a request that names an arrow or a place and leaves out the rest is held as one, never saved as the operation's form
+        const noAction = place({
+                operationWorkEffortId: drill,
+                place: false,
+                previousOperationId: null,
+                predecessorWorkEffortId: glue
+            }),
+            noActionDraft = place({operationWorkEffortId: saw, place: false, predecessorWorkEffortId: glue}),
+            noPlace = place({operationWorkEffortId: drill, place: false, previousOperationId: glue})
+        const states = as("mtt_engineer", () => lanesDetail()).nextOperationRows.map(o => o.workEffortName + " " + o.methodDraft)
+        const moved = place({operationWorkEffortId: saw, previousOperationId: null})
+        const earlier = as("mtt_engineer", () => lanesDetail({asOfDate: "2020-01-01T00:00:00Z"}))
+        const past = place({operationWorkEffortId: saw, previousOperationId: glue, asOfDate: "2020-01-01T00:00:00Z"})
+        return {
+            requested,
+            waiting,
+            waitingArrow,
+            released,
+            whole,
+            other,
+            arrow,
+            pushed,
+            noAction,
+            noActionDraft,
+            noPlace,
+            states,
+            moved,
+            earlier,
+            past,
+            before,
+            after: JSON.stringify(standards())
+        }
+    },
+    then({
+        requested,
+        waiting,
+        waitingArrow,
+        released,
+        whole,
+        other,
+        arrow,
+        pushed,
+        noAction,
+        noActionDraft,
+        noPlace,
+        states,
+        moved,
+        earlier,
+        past,
+        before,
+        after
+    }) {
+        requested.placeAllowed == false
+        requested.placeHeldReason.includes("waits for approval")
+        waiting.error.includes("waits for approval")
+        waitingArrow.error.includes("waits for approval")
+        released.error == ""
+        released.released == true
+        whole.error.includes("as released")
+        other.error.includes("as released")
+        arrow.error.includes("as released")
+        // it would give Drill another number
+        pushed.error.includes("Drill is as released")
+        noAction.error.includes("as released")
+        noActionDraft.error.includes("Add or remove")
+        noPlace.error.includes("as released")
+        states.join() == "Glue N,Drill N,Saw Y"
+        moved.error == ""
+        orderOf(moved) == "Saw 5, Glue 10, Drill 11"
+        moved.releasedOperationRows.map(o => o.workEffortName).join() == "Glue,Drill,Saw"
+        earlier.placeHeldReason.includes("earlier release")
+        past.error.includes("earlier release")
+        after == before
     }
 })

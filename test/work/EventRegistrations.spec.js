@@ -1180,7 +1180,7 @@ feature(
                 registrationId: two.eventRegistrationId,
                 expectedRevision: read.registration.revision,
                 reason: "Organizer moved the date",
-                refundPercent: "100"
+                refundPercent: "33.3"
             })
             const override = rows("mantle.work.registration.EventRegistrationAction", {
                 eventRegistrationId: two.eventRegistrationId,
@@ -1191,7 +1191,7 @@ feature(
             const changed = as(users.manager, E + "store#RegistrationOffer", {
                 eventRegistrationOfferId: ids.terms.eventRegistrationOfferId,
                 expectedRevision: entityRevisionOf("mantle.work.registration.EventRegistrationOffer", offerKeys),
-                refundPercent: "25"
+                refundPercent: "16.1"
             })
             const badPercent = as(users.manager, E + "store#RegistrationOffer", {
                 eventRegistrationOfferId: ids.terms.eventRegistrationOfferId,
@@ -1239,10 +1239,10 @@ feature(
             r.threeAfter.refundStatusId == "ErfNone" && toDecimal(r.threeAfter.refundPercent).eq(toDecimal("0"))
             r.read.termsRefundPercent != null && toDecimal(r.read.termsRefundPercent).eq(toDecimal("0"))
             r.staff.refusal == "" &&
-                toDecimal(r.staff.refundPercent).eq(toDecimal("100")) &&
+                toDecimal(r.staff.refundPercent).eq(toDecimal("33.3")) &&
                 r.staff.refundStatusId == "ErfRequested"
             r.override.length == 1 && r.override[0].reason.includes("Organizer moved the date")
-            r.refunds == "21.2,42.4"
+            r.refunds == "14.12,21.2"
             r.changed.refusal == "" && r.termsRevision == 1
             code(r.badPercent) == "REFUND_INVALID"
         }

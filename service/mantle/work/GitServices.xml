@@ -879,6 +879,7 @@ along with this software (see the LICENSE.md file). If not, see
             }
         ]]></script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/LinkCodeToWork -->
     <service verb="get" noun="MergeRequestEffects">
         <description>What merging an open merge request does to work items that are not done, for a user who may view its repository
             (WorkCommits.js mergeEffects): workEffortId, statusId, status, and commitId for what the words of one of its commits ask (into the

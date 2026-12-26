@@ -58,7 +58,7 @@
         (Default, WorkEffortOther), so they widen nothing; Amend (an approved definition changed goes back to Draft) is had only
         by Manufacturing's production flow with PRODUCTION_SUPERVISE, so its row here needs WORK_PROCESS_EDIT. The services are the
         gate: approve#WorkProcess (WORK_PROCESS_APPROVE, not the last author), retire#WorkProcess, and an author's change. -->
-    <moqui.basic.StatusFlow statusFlowId="WorkEffortProcedure" statusTypeId="WorkEffort" description="Maintenance procedure (template)"/>
+    <moqui.basic.StatusFlow statusFlowId="WorkEffortProcedure" statusTypeId="WorkEffort" description="Maintenance procedure (template)" managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortProcedure" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortProcedure" statusId="WeApproved" toStatusId="WeInPlanning" transitionName="Amend"
             userPermissionId="WORK_PROCESS_EDIT"/>
@@ -206,7 +206,8 @@
         from On Hold) would otherwise be open to every user on every work effort, a production run or a project task among them,
         through a raw update#WorkEffort: its rows need MAINTENANCE_PLAN here and MAINTENANCE_SUPERVISE in the second flow below
         (one permission a row; a planner or a supervisor holds and resumes planned work; impl-maintenance P3 review). -->
-    <moqui.basic.StatusFlow statusFlowId="WorkEffortMaintenance" statusTypeId="WorkEffort" description="Maintenance work order"/>
+    <moqui.basic.StatusFlow statusFlowId="WorkEffortMaintenance" statusTypeId="WorkEffort" description="Maintenance work order"
+            managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenance" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenance" statusId="WeInPlanning" toStatusId="WeOnHold" transitionName="Hold"
             userPermissionId="MAINTENANCE_PLAN"/>
@@ -226,7 +227,8 @@
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenance" statusId="WeOnHold" toStatusId="WeCancelled" transitionName="Cancel"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenance" statusId="WeComplete" toStatusId="WeClosed" transitionName="Close"/>
     <!-- the supervisor's rows of the moves a planner also makes (above); no work order names this flow -->
-    <moqui.basic.StatusFlow statusFlowId="WorkEffortMaintenanceSupervise" statusTypeId="WorkEffort" description="Maintenance work order (a supervisor's moves)"/>
+    <moqui.basic.StatusFlow statusFlowId="WorkEffortMaintenanceSupervise" statusTypeId="WorkEffort"
+            description="Maintenance work order (a supervisor's moves)" managedBy="mr-mantle"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenanceSupervise" statusId="WeInPlanning" toStatusId="WeOnHold" transitionName="Hold"
             userPermissionId="MAINTENANCE_SUPERVISE"/>
     <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortMaintenanceSupervise" statusId="WeOnHold" toStatusId="WeInPlanning" transitionName="Resume"

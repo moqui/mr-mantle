@@ -201,8 +201,9 @@ along with this software (see the LICENSE.md file). If not, see
         <description>The due of the active plans of the user's maintenance scope (MAINTENANCE_VIEW), of an organization, a piece
             of equipment or a facility (with those inside it), as of asOfDate (now when empty) through thruDate (a calendar due
             after it is left out; a meter's is listed), of a state (due, overdue, upcoming, unknown, or attention: due, overdue and
-            unknown), overdue first, paged; each a plan's row with its due (get#MaintenanceDue's). A plan whose due cannot be read
-            is named in failures and the others are listed.</description>
+            unknown), overdue first, paged; each a plan's row with its due (get#MaintenanceDue's), what generation would do and
+            the work order still open (openWorkEffortId; openWorkForDue when it is for the next due date, which is then not
+            skipped). A plan whose due cannot be read is named in failures and the others are listed.</description>
         <in-parameters>
             <parameter name="organizationPartyId"/>
             <parameter name="assetId"/>
@@ -245,8 +246,10 @@ along with this software (see the LICENSE.md file). If not, see
             first and paged: each its due (the local date and time in the target's zone, or a meter's threshold), its state (open,
             work made, completed, skipped, coalesced; a catch-up named), its work order and that work's status, when it was
             satisfied and whether on time, the catch-up it was coalesced into, who generated it (a planner, or the job) and the
-            decision's reason and who. With them the plan's missed due dates not yet acted on (missedList), the work orders made
-            for the plan (workList, at most 200, a corrected one marked not counted) and whether the user may reconcile.</description>
+            decision's reason and who. With them the plan's missed due dates not yet acted on (missedList), the work order still
+            open (openWorkEffortId; openWorkForDue when it is for the next due date, which is then not skipped), the work orders
+            made for the plan (workList, at most 200, a corrected one marked not counted) and whether the user may
+            reconcile.</description>
         <in-parameters>
             <parameter name="maintenanceScheduleId" required="true"/>
             <parameter name="pageIndex" type="Integer"/>
@@ -262,6 +265,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="occurrenceListPageRangeHigh" type="Integer"/>
             <parameter name="workList" type="List"/>
             <parameter name="missedList" type="List"/>
+            <parameter name="openWorkEffortId"/>
+            <parameter name="openWorkForDue" type="Boolean"/>
             <parameter name="canReconcile" type="Boolean"/>
         </out-parameters>
         <actions>
@@ -275,6 +280,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="occurrenceListPageRangeHigh" from="answer.occurrenceListPageRangeHigh"/>
             <set field="workList" from="answer.workList"/>
             <set field="missedList" from="answer.missedList"/>
+            <set field="openWorkEffortId" from="answer.openWorkEffortId"/>
+            <set field="openWorkForDue" from="answer.openWorkForDue"/>
             <set field="canReconcile" from="!!answer.canReconcile"/>
         </actions>
     </service>

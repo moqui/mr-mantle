@@ -36,6 +36,13 @@ function pool(assetPoolId, manage = false) {
     if (manage) requireManage()
     return found
 }
+// The pool stock of an owner is put in: one the user may read, of that owner. Answers its id.
+function poolFor(assetPoolId, ownerPartyId) {
+    const found = pool(assetPoolId)
+    if (found.ownerPartyId !== "_NA_" && found.ownerPartyId !== ownerPartyId)
+        denied("POOL_UNAVAILABLE", "Asset pool " + (found.pseudoId || assetPoolId) + " is not of the stock's owner")
+    return found.assetPoolId
+}
 function requireManage() {
     if (!access.has("STOCK_POLICY_MANAGE")) denied("POLICY_MANAGE_REQUIRED", "Warehouse manager authority is required")
 }
@@ -276,4 +283,4 @@ function execute(op, p) {
     if (!operations[op]) throw new Error("Unknown asset pool operation " + op)
     return operations[op](p)
 }
-;({execute})
+;({execute, poolFor})

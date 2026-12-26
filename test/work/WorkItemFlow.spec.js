@@ -267,7 +267,7 @@ feature("a person makes an item in a first status of its flow, any open one when
     },
 })
 
-feature("a type of a project has a flow of its own; a move that only the projects' own flows have is none of other work, but of a record that names the flow", {
+feature("a type of a project has a flow of its own; a move that only the projects' own flows or the instance's own have is none of other work, but of a record that names the flow", {
     when() {
         call("create#mantle.work.effort.WorkTypeFlow", { workEffortId: "PFX", purposeEnumId: "WepFix", statusFlowId: "PF_REVIEW" })
         const flowOf = (id) => call(`${TASK}.get#TaskStatusFlow`, { workEffortId: id }).statusFlowId
@@ -281,11 +281,14 @@ feature("a type of a project has a flow of its own; a move that only the project
         const given = item("PFR", "WeInPlanning")
         const give = (username, statusFlowId) => grants.granted(username, () => errorOf(() => call(`${TASK}.update#Task`, { workEffortId: given, statusFlowId })), "Lantern-quartz-41!")
         const gives = [give("pf.pat", "Default"), give("pf.mona", "WorkEffortOther"), give("pf.mona", "Default")]
-        return { copied, gives, own: row(given).statusFlowId, flows, fix: back(fix), task: back(task), project: back(other({ workEffortTypeEnumId: "WetProject", statusFlowId: "PF_REVIEW" })),
+        // a flow of the instance's own, which no component keeps
+        call("create#moqui.basic.StatusFlow", { statusFlowId: "PF_OWN", statusTypeId: "WorkEffort", description: "The instance's own" })
+        call("create#moqui.basic.StatusFlowTransition", { statusFlowId: "PF_OWN", statusId: "WeInProgress", toStatusId: "WeInPlanning" })
+        return { copied, gives, own: row(given).statusFlowId, flows, onOwn: back(other({ workEffortTypeEnumId: "WetMilestone", statusFlowId: "PF_OWN" })), fix: back(fix), task: back(task), project: back(other({ workEffortTypeEnumId: "WetProject", statusFlowId: "PF_REVIEW" })),
             operation: back(other({ workEffortTypeEnumId: "WetTask", purposeEnumId: "WepProductionRun" })),
             named: back(other({ workEffortTypeEnumId: "WetMilestone", statusFlowId: "PF_REVIEW" })) }
     },
-    then({ copied, gives, own, flows, fix, task, project, operation, named }) {
+    then({ copied, gives, own, flows, onOwn, fix, task, project, operation, named }) {
         copied == "PF_REVIEW"
         gives[0].includes("The status flow of an item is set by a manager of its project")
         gives[1].includes("WorkEffortOther is not a status flow that projects take")
@@ -295,6 +298,7 @@ feature("a type of a project has a flow of its own; a move that only the project
         fix == [null, "WeInPlanning"]
         [task, project, operation].every(([error, status]) => error?.includes("Status change not allowed from In Progress to In Planning") && status == "WeInProgress")
         named == [null, "WeInPlanning"]
+        onOwn == [null, "WeInPlanning"]
     },
 })
 

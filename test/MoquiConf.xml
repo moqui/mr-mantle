@@ -15,11 +15,13 @@ along with this software (see the LICENSE.md file). If not, see
 <!-- For moqui test runs of mr-mantle only: the ApprovalEngine spec's hook of a kind of approval
     (test/service/mantle/approvaltest/ApprovalTestServices.xml), which names each rule's own contributors, and the
     AccountingPeriodClose spec's check that loses the close it is asked in (closetest/CloseTestServices.xml), and the
-    BusinessEvents spec's owner of an event (eventtest/EventTestServices.xml). -->
+    BusinessEvents spec's owner of an event (eventtest/EventTestServices.xml), and the owners that the specs of a leaver's
+    things ask in the app's place (leavertest/LeaverTestServices.xml). -->
 <moqui-conf xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-moqui-conf.xsd">
     <service-facade>
         <service-file location="component://mr-mantle/test/service/mantle/approvaltest/ApprovalTestServices.xml"/>
         <service-file location="component://mr-mantle/test/service/mantle/closetest/CloseTestServices.xml"/>
         <service-file location="component://mr-mantle/test/service/mantle/eventtest/EventTestServices.xml"/>
+        <service-file location="component://mr-mantle/test/service/mantle/leavertest/LeaverTestServices.xml"/>
     </service-facade>
 </moqui-conf>

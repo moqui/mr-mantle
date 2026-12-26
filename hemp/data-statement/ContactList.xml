@@ -29,12 +29,14 @@ along with this software (see the LICENSE.md file). If not, see
     </statement>
     <statement id="drzim">
         <text>Contact list has one policy at a time: whether the public may sign up, for which purpose and with
-            which words.</text>
+            which words, whether each person confirms, and the messages that ask them, welcome them and tell them that they
+            left.</text>
         <link type="designs" ref="story/KeepLists#az64u"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.ContactListPolicy"/>
     </statement>
     <statement id="dx5qp">
-        <text>Subscription request keeps who is to become a member, the evidence for it and what was decided.</text>
+        <text>Subscription request keeps who is to become a member, the evidence for it, whether they were asked to
+            confirm or why not, and what was decided.</text>
         <link type="designs" ref="story/KeepLists#aboxp"/>
         <link type="designs" ref="story/KeepLists#az6q2"/>
         <link type="implements" artifact="entity:mantle.marketing.contact.SubscriptionRequest"/>

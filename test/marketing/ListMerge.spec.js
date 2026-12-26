@@ -6,7 +6,7 @@
 // Standalone: spec-local organizations, users, parties and lists.
 // Run: ./moq test mr-mantle --spec ListMerge
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {make, row, rows, system, organization, user, as} = lib
+const {make, row, rows, system, organization, user, as, staffAccept} = lib
 const prefix = "MKM"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -114,6 +114,9 @@ feature(
         when() {
             const selection = {contactListId: lists.T, sourceListIdList: [lists.A, lists.B, lists.C]}
             const reader = as(users.reader, L + "preview#ListMerge", selection)
+            // a target whose people confirm takes no acceptance from a source: Ana would wait too
+            const confirming = as(users.consent, L + "preview#ListMerge", selection)
+            system(() => staffAccept(lists.T))
             const otherOrg = as(users.consent, L + "preview#ListMerge", {contactListId: lists.T, sourceListIdList: [lists.X]})
             const preview = as(users.consent, L + "preview#ListMerge", selection)
             const partiesBefore = partyCount()
@@ -143,13 +146,25 @@ feature(
                 L + "merge#Lists",
                 Object.assign({previewKey: preview.previewKey, reasonText: "Again", operationKey: prefix + "-2"}, selection)
             )
-            return {reader, otherOrg, preview, partiesBefore, partiesAfter: partyCount(), noReason, merged, retry, stale}
+            return {
+                reader,
+                confirming,
+                otherOrg,
+                preview,
+                partiesBefore,
+                partiesAfter: partyCount(),
+                noReason,
+                merged,
+                retry,
+                stale
+            }
         },
-        then({reader, otherOrg, preview, partiesBefore, partiesAfter, noReason, merged, retry, stale}) {
+        then({reader, confirming, otherOrg, preview, partiesBefore, partiesAfter, noReason, merged, retry, stale}) {
             reader.refusal.includes("PERMISSION_DENIED")
             otherOrg.refusal.includes("RECORD_UNAVAILABLE")
             preview.refusal == ""
-            decisions(preview)[party.Ana] == "accepted"
+            decisions(confirming)[party.Ana] == "pending" && !confirming.canAccept
+            decisions(preview)[party.Ana] == "accepted" && preview.canAccept
             decisions(preview)[party.Ben] == "pending"
             decisions(preview)[party.Cyd] == "pending"
             decisions(preview)[party.Dee] == "conflict"

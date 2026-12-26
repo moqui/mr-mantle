@@ -89,8 +89,9 @@ along with this software (see the LICENSE.md file). If not, see
             owner's stock (CONTAINER_OWNER); a quarantined asset to a location whose type would release it, or any status
             change with no status flow transition (HELD_STOCK, F8). Reservations carried onto stock that is not available
             are checked again, so the order is re-reserved on available stock (F38). Expired and near-expiry stock moves
-            with a warning naming its date. workEffortId is the production run a staging move is for, kept in the
-            answer.</description>
+            with a warning naming its date. toAssetPoolId puts what moves in that asset pool, one of the stock's owner that
+            the user may read (POOL_UNAVAILABLE), and its reservations are checked against the pool; the same place is then
+            no refusal. workEffortId is the production run a staging move is for, kept in the answer.</description>
         <in-parameters>
             <parameter name="operationKey" required="true"><description>The client's operation id (a scan id or a form's
                 operation id), at most 200 characters; scoped by user and operation type.</description></parameter>
@@ -108,6 +109,7 @@ along with this software (see the LICENSE.md file). If not, see
                 plan).</description></parameter>
             <parameter name="fromLocationSeqId"/>
             <parameter name="fromContainerId"/>
+            <parameter name="toAssetPoolId"><description>Empty keeps the asset's pool.</description></parameter>
             <parameter name="assetReservationId"><description>A reservation on the asset that moves with the quantity (a
                 pick-face move of reserved stock, PickLocationMoves; impl-warehouse P11); another asset's is
                 RECORD_UNAVAILABLE.</description></parameter>
@@ -122,7 +124,8 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="posting" from="ec.resource.script('component://mr-mantle/service/mantle/shipment/StockPosting.js')"/>
             <!-- 1. permission and operation key: a retry answers the first move before any other check -->
             <set field="begun" from="posting.begin(context, 'StockMove', 'STOCK_MOVE', ['assetId', 'quantity',
-                    'toLocationSeqId', 'toContainerId', 'toFacilityId', 'reason', 'workEffortId', 'assetReservationId'])"/>
+                    'toLocationSeqId', 'toContainerId', 'toFacilityId', 'reason', 'workEffortId', 'assetReservationId',
+                    'toAssetPoolId'])"/>
             <if condition="begun.previous">
                 <set field="result" from="begun.previous"/>
                 <return/>
@@ -151,7 +154,9 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- 3. the destination: the same facility, one owner in a container, open, and the status it gives -->
             <set field="target" from="posting.destination(userScope, asset.facilityId, {toLocationSeqId: toLocationSeqId,
                     toContainerId: toContainerId, toFacilityId: toFacilityId, ownerPartyId: asset.ownerPartyId})"/>
-            <if condition="target.locationSeqId === asset.locationSeqId &amp;&amp;
+            <set field="poolAfter" from="toAssetPoolId ? ec.resource.script('component://mr-mantle/service/mantle/product/AssetPools.js')
+                    .poolFor(toAssetPoolId, asset.ownerPartyId) : (asset.assetPoolId || null)"/>
+            <if condition="poolAfter === (asset.assetPoolId || null) &amp;&amp; target.locationSeqId === asset.locationSeqId &amp;&amp;
                     (target.containerId || null) === (asset.containerId || null)">
                 <return error="true" message="SAME_LOCATION: Asset ${assetId} is already at ${target.locationSeqId}"/>
             </if>
@@ -162,7 +167,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="moveQuantity" from="quantity ?? asset.quantityOnHandTotal"/>
             <service-call name="mantle.product.AssetServices.move#Asset" disable-authz="true" out-map="moved"
                     in-map="{assetId:assetId, facilityId:asset.facilityId, locationSeqId:target.locationSeqId,
-                        containerId:target.containerId, assetPoolId:asset.assetPoolId, quantity:moveQuantity,
+                        containerId:target.containerId, assetPoolId:poolAfter, quantity:moveQuantity,
                         moveAssetReservationId:assetReservationId || null}"/>
             <set field="toAssetId" from="moved.newAssetId || assetId"/>
             <set field="reservationsChecked" from="posting.recheckReservations(toAssetId)"/>
@@ -171,9 +176,9 @@ along with this software (see the LICENSE.md file). If not, see
                     {resultCode: 'MOVED', assetId: assetId, toAssetId: toAssetId, productId: asset.productId,
                         quantity: String(moveQuantity), facilityId: asset.facilityId,
                         fromLocationSeqId: asset.locationSeqId || null, toLocationSeqId: target.locationSeqId,
-                        toContainerId: target.containerId, fromStatusId: asset.statusId, statusId: statusAfter,
-                        reservationsChecked: reservationsChecked, warnings: warnings, reason: reason || null,
-                        workEffortId: workEffortId || null, assetReservationId: assetReservationId || null})"/>
+                        toContainerId: target.containerId, toAssetPoolId: poolAfter, fromStatusId: asset.statusId,
+                        statusId: statusAfter, reservationsChecked: reservationsChecked, warnings: warnings,
+                        reason: reason || null, workEffortId: workEffortId || null, assetReservationId: assetReservationId || null})"/>
         </actions>
     </service>
     <service verb="move" noun="ProductStock" allow-remote="false">
@@ -184,7 +189,13 @@ along with this software (see the LICENSE.md file). If not, see
             the same plan and each move answers its first result: the quantity moves once. A different request under the key
             is OPERATION_KEY_CONFLICT. Requires STOCK_MOVE (PERMISSION_DENIED); refuses a facility outside the user's
             (RECORD_UNAVAILABLE), no quantity (QUANTITY_INVALID), no destination (DESTINATION_REQUIRED) and no stock there
-            (NO_STOCK). An asset that cannot move is named with its reason in results.</description>
+            (NO_STOCK). An asset that cannot move is named with its reason in results. newContainerSerialNumber makes a
+            container with that serial number at toLocationSeqId, once with the plan, and moves into it (refused with a
+            toContainerId, CONTAINER_CHOICE, and for a number a container has, SERIAL_DUPLICATE, unless that one is at
+            toLocationSeqId, no asset is in it and no shipment still to go out has it as its pickContainerId, as after a move
+            that moved nothing: it is used); a closed location is refused before anything is made (LOCATION_CLOSED);
+            toAssetPoolId puts what moves in that pool, as move#Stock does, and is refused before anything is made when the
+            stock is of none of the pool's owner (POOL_UNAVAILABLE).</description>
         <in-parameters>
             <parameter name="operationKey" required="true"/>
             <parameter name="facilityId" required="true"/>
@@ -196,9 +207,15 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="lotId"/>
             <parameter name="toLocationSeqId"/>
             <parameter name="toContainerId"/>
+            <parameter name="newContainerSerialNumber"/>
+            <parameter name="containerTypeEnumId" default-value="CtBinShelf"><description>The type of the container
+                made.</description></parameter>
+            <parameter name="toAssetPoolId"/>
             <parameter name="reason"/>
         </in-parameters>
         <out-parameters>
+            <parameter name="newContainerId"><description>The container of newContainerSerialNumber.</description></parameter>
+            <parameter name="containerMade" type="Boolean"><description>Whether it was made for this move.</description></parameter>
             <parameter name="plan" type="List"><description>Each assetId and its quantity</description></parameter>
             <parameter name="shortQuantity"><description>What the stock there did not cover</description></parameter>
             <parameter name="results" type="List"><description>Per asset: key (the assetId), ok, resultCode and result, or

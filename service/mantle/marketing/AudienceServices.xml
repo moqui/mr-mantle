@@ -111,7 +111,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="List" allow-remote="false" read-only="true">
-        <description>One Marketing list for ListDetail: its header (listRow), the subscription policy in effect and its dated history, the template bindings (current and ended), the counts by membership state and what the caller may do (edit, archive, request, accept with evidence, withdraw). Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE.</description>
+        <description>One Marketing list for ListDetail: its header (listRow), the subscription policy in effect and its dated history, the template bindings (current and ended), the counts by membership state and what the caller may do (edit, archive, request, accept with evidence where the policy lets staff, withdraw). asking: whether the people whom staff add are asked to confirm (required, canAsk) and what keeps the list from asking (askCode, reasonText); a template in effect that cannot be sent says why (problemText). Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
         </in-parameters>
@@ -120,6 +120,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="policy" type="Map"/>
             <parameter name="policyHistory" type="List"/>
             <parameter name="siteOptions" type="List"/>
+            <parameter name="asking" type="Map"/>
             <parameter name="scheduleRevision"/>
             <parameter name="templates" type="List"/>
             <parameter name="counts" type="Map"/>
@@ -131,6 +132,7 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="policy" from="found.policy"/>
             <set field="policyHistory" from="found.policyHistory"/>
             <set field="siteOptions" from="found.siteOptions"/>
+            <set field="asking" from="found.asking"/>
             <set field="scheduleRevision" from="found.scheduleRevision"/>
             <set field="templates" from="found.templates"/>
             <set field="counts" from="found.counts"/>
@@ -139,7 +141,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="store" noun="SubscriptionPolicy" allow-remote="false">
-        <description>A list's subscription policy (design §4 SubscriptionPolicy; F6), dated: the one in effect, named by contactListPolicyId and expectedRevision (both required once a policy exists), is ended and the new one starts now. Public offer (offered on a published page, P7, apart from the legacy public flag), confirmation required (Y unless N: a request waits for the recipient's confirmation), purpose (a PartyConsentPurpose; empty is the channel's), the evidence text the offer shows, and the confirmation and notice templates. P7: a public offer names its site and opening interval (publicSiteId, offerFromDate, offerThruDate) and is offered only there, while it is open (PASS Subscribe, mantle.marketing.MarketingPortalServices); the confirmation template is the EmailTemplate of a Comms message template of the list's organization. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, REVISION_REQUIRED, STALE_REVISION, PURPOSE_INVALID, TEMPLATE_INVALID, SITE_INVALID and OFFER_INTERVAL_INVALID (an offer with no site is offered nowhere).</description>
+        <description>A list's subscription policy (design §4 SubscriptionPolicy; F6), dated: the one in effect, named by contactListPolicyId and expectedRevision (both required once a policy exists), is ended and the new one starts now. Public offer (offered on a published page, P7, apart from the legacy public flag), confirmation required (Y unless N: each person confirms their own request, which the list's confirmation message asks of those whom staff add, and staff accept nobody; N: staff accept with evidence), purpose (a PartyConsentPurpose; empty is the channel's), the evidence text the offer shows, and the templates of the confirmation message and of the notice to who joins (store#ContactListEmail binds the one to who leaves); each is sent only from a published message template of the list's organization. P7: a public offer names its site and opening interval (publicSiteId, offerFromDate, offerThruDate) and is offered only there, while it is open (PASS Subscribe, mantle.marketing.MarketingPortalServices); the confirmation template is the EmailTemplate of a Comms message template of the list's organization. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, REVISION_REQUIRED, STALE_REVISION, PURPOSE_INVALID, TEMPLATE_INVALID, SITE_INVALID and OFFER_INTERVAL_INVALID (an offer with no site is offered nowhere).</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="contactListPolicyId"/>
@@ -227,7 +229,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <service verb="get" noun="Member" allow-remote="false" read-only="true">
-        <description>One party's membership of a Marketing list for MemberDetail (design §4 Membership, ConsentHistory): its current row with the whole address and whether it is suppressed for the list's organization, its earlier rows, its subscription requests with their evidence and outcome, its consent history for the list and the purposes of the list's organization (get#PartyConsentHistory), and what the caller may do (confirm a pending request with evidence, withdraw, request). Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE for a list or member the caller may not see.</description>
+        <description>One party's membership of a Marketing list for MemberDetail (design §4 Membership, ConsentHistory): its current row with the whole address and whether it is suppressed for the list's organization, its earlier rows, its subscription requests with their evidence and outcome, its consent history for the list and the purposes of the list's organization (get#PartyConsentHistory), and what the caller may do (accept a pending request with evidence, where the list lets staff; ask the person to confirm once more, ask#Subscription; withdraw; request). Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE for a list or member the caller may not see.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="partyId" required="true"/>
@@ -238,6 +240,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="rows" type="List"/>
             <parameter name="requests" type="List"/>
             <parameter name="consentHistory" type="List"/>
+            <parameter name="asking" type="Map"/>
             <parameter name="capabilities" type="Map"/>
         </out-parameters>
         <actions>
@@ -247,12 +250,13 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="rows" from="found.rows"/>
             <set field="requests" from="found.requests"/>
             <set field="consentHistory" from="found.consentHistory"/>
+            <set field="asking" from="found.asking"/>
             <set field="capabilities" from="found.capabilities"/>
         </actions>
     </service>
     <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="request" noun="Subscriptions" allow-remote="false">
-        <description>The one evidenced path to a Marketing list's membership (design §4 AddMembers, §10 the Sales bulk action "Add to list (evidenced)"; §14.1 SubscriptionRequest): for each party of partyIdList, each current contact of a Sales lead of salesOpportunityIdList (its row key id@revision taken) and each contact of a Sales account of salesAccountPartyIdList (the person, for an individual account), read under the caller's Sales scope (a record the caller does not see is RECORD_UNAVAILABLE, one with no contact MISSING_CONTACT), a SubscriptionRequest with the evidence (source, date, text, the record it came from), each in a transaction of its own with one result: pending (the membership CLPT_PENDING until the recipient confirms), accepted (with accept: CLPT_ACCEPTED and a list consent grant, the audited evidence path, MARKETING_CONSENT_EDIT), existing (ALREADY_MEMBER, ALREADY_PENDING) or refused by reasonCode with the others filed: RECORD_UNAVAILABLE (another user's personal contact too), PERSONAL_CONTACT (the caller's own personal contact: a list takes directory contacts only, as the audience import does; the user's call, Nov 14, built in P6), MISSING_DESTINATION (no address of the list's channel), WITHDRAWN (evidence no later than the party's latest withdrawal of the list or its purpose: a retry never regrants), CONSENT_WITHDRAWN (an acceptance of a purpose the person withdrew, for every organization or the list's, which only their own confirmation renews). A request never clears a withdrawal or a suppression: a suppressed address is filed and stays suppressed (suppressed in its result). Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE for the list, LIST_ARCHIVED, EVIDENCE_REQUIRED, SOURCE_INVALID, EVIDENCE_DATE_INVALID and BATCH_TOO_LARGE (over 500).</description>
+        <description>The one evidenced path to a Marketing list's membership (design §4 AddMembers, §10 the Sales bulk action "Add to list (evidenced)"; §14.1 SubscriptionRequest): for each party of partyIdList, each current contact of a Sales lead of salesOpportunityIdList (its row key id@revision taken) and each contact of a Sales account of salesAccountPartyIdList (the person, for an individual account), read under the caller's Sales scope (a record the caller does not see is RECORD_UNAVAILABLE, one with no contact MISSING_CONTACT), a SubscriptionRequest with the evidence (source, date, text, the record it came from), each in a transaction of its own with one result: pending (the membership CLPT_PENDING until the recipient confirms), accepted (with accept, on a list whose policy has no person confirm: CLPT_ACCEPTED and a list consent grant, the audited evidence path, MARKETING_CONSENT_EDIT), existing (ALREADY_MEMBER, ALREADY_PENDING) or refused by reasonCode with the others filed: RECORD_UNAVAILABLE (another user's personal contact too), PERSONAL_CONTACT (the caller's own personal contact: a list takes directory contacts only, as the audience import does; the user's call, Nov 14, built in P6), MISSING_DESTINATION (no address of the list's channel), WITHDRAWN (evidence no later than the party's latest withdrawal of the list or its purpose: a retry never regrants), CONSENT_WITHDRAWN (an acceptance of a purpose the person withdrew, for every organization or the list's, which only their own confirmation renews). Where the list's policy has each person confirm, the pending ones are asked by the list's confirmation message, as one who used the subscribe page is: the same link, seven days and three messages a day to an address; askCode and askText of a result say so (ASKED), or why not (no published message, sending profile or site; a suppressed address; a person who withdrew before, however new the evidence; a link that still works). One person's message is attempted at once, those of more by the ledger's job. A request never clears a withdrawal or a suppression: a suppressed address is filed and stays suppressed (suppressed in its result). Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE for the list, LIST_ARCHIVED, CONFIRMATION_REQUIRED (accept on a list whose people confirm themselves), EVIDENCE_REQUIRED, SOURCE_INVALID, EVIDENCE_DATE_INVALID and BATCH_TOO_LARGE (over 500).</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="partyIdList" type="List"/>
@@ -262,7 +266,8 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="sourceEnumId"><description>PartyConsentSource of the evidence; PcsStaff by default</description></parameter>
             <parameter name="evidenceDate" type="Timestamp"><description>When the evidence was given; now by default</description></parameter>
             <parameter name="evidenceText"/>
-            <parameter name="accept" type="Boolean"><description>Accept with the evidence (MARKETING_CONSENT_EDIT) rather than wait for confirmation</description></parameter>
+            <parameter name="accept" type="Boolean"><description>Accept with the evidence (MARKETING_CONSENT_EDIT) rather than wait for confirmation; only on a list whose policy
+                lets staff</description></parameter>
         </in-parameters>
         <out-parameters>
             <parameter name="results" type="List"/>
@@ -271,6 +276,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="existingCount" type="Integer"/>
             <parameter name="refusedCount" type="Integer"/>
             <parameter name="suppressedCount" type="Integer"/>
+            <parameter name="askedCount" type="Integer"><description>Those the confirmation message was queued for</description></parameter>
+            <parameter name="notAskedCount" type="Integer"/>
+            <parameter name="notAskedText"><description>Why the others who wait were not asked, each reason once</description></parameter>
         </out-parameters>
         <actions>
             <set field="found" from="ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').execute('requestSubscriptions', context)"/>
@@ -280,7 +288,61 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="existingCount" from="found.existingCount"/>
             <set field="refusedCount" from="found.refusedCount"/>
             <set field="suppressedCount" from="found.suppressedCount"/>
+            <set field="askedCount" from="found.askedCount"/>
+            <set field="notAskedCount" from="found.notAskedCount"/>
+            <set field="notAskedText" from="found.notAskedText"/>
         </actions>
+    </service>
+    <!-- hemp: mr-mantle:process/JoinList -->
+    <service verb="ask" noun="Subscription" allow-remote="false">
+        <description>Asks a pending member of a Marketing list to confirm once more: a new request with the evidence of their last one, and
+            the list's confirmation message with a link of its own, within the same limits as any. Nobody who withdrew or whose address is
+            suppressed is asked. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED,
+            CONFIRMATION_NOT_REQUIRED, NOT_PENDING, EVIDENCE_REQUIRED (no request on record) and the reasons a person is not asked (ASK_LIMIT
+            and the like).</description>
+        <in-parameters>
+            <parameter name="contactListId" required="true"/>
+            <parameter name="partyId" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="subscriptionRequestId"/>
+            <parameter name="askCode"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').execute('askSubscription', context))</script></actions>
+    </service>
+    <!-- ===== the notices of joining and leaving a list (SubscriptionMessages.js) ===== -->
+    <!-- hemp: mr-mantle:process/JoinList mr-mantle:process/LeaveList -->
+    <service verb="queue" noun="MembershipNotices" authenticate="anonymous-all" allow-remote="false">
+        <description>Internal: tells a person of list memberships that have just changed, once the change has committed: the notice template
+            of each list's policy (noticeEmailTemplateId for joined, unsubscribeNoticeEmailTemplateId for left), one message for each
+            template. Nothing for a list that names none, a template not published or a suppressed address. The ledger's job sends
+            it.</description>
+        <in-parameters>
+            <parameter name="kind" required="true"><description>joined or left</description></parameter>
+            <parameter name="changes" type="List" required="true"><description>One person's, each {contactListPartyId, contactListId,
+                partyId, contactMechId}</description></parameter>
+            <parameter name="changedMillis" type="Long" required="true"/>
+        </in-parameters>
+        <out-parameters><parameter name="queuedCount" type="Integer"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').execute('queueNotices', context))</script></actions>
+    </service>
+    <service verb="build" noun="MembershipNotice" allow-remote="false">
+        <description>The ledger's source MdsrcSubscriptionNotice, before each attempt: the notice template's published content with the names
+            of the lists, and for who joined the link that leaves again. Suppressed when the membership changed since or the address is
+            blocked. Internal.</description>
+        <in-parameters>
+            <parameter name="deliveryId" required="true"/>
+            <parameter name="eventKey"/>
+            <parameter name="recipientPartyId"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="bodyParameters" type="Map"/>
+            <parameter name="subject"/>
+            <parameter name="body"/>
+            <parameter name="bodyText"/>
+            <parameter name="suppress"/>
+        </out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').execute('buildNotice', context))</script></actions>
     </service>
     <service verb="file" noun="SubscriptionRequest" allow-remote="false">
         <description>Internal, for request#Subscriptions, which has checked the caller, the list and the request: one party's request decided and recorded in the caller's transaction (a new one per item there).</description>
@@ -360,7 +422,7 @@ along with this software (see the LICENSE.md file). If not, see
         answering by MARKETING_AUDIENCE_VIEW and the organization. -->
     <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="preview" noun="AudienceImport" allow-remote="false">
-        <description>Stages a file of contacts for a Marketing list and previews it (design §4 ImportFile, ImportEvidence, ImportMatches), or previews a staged import again with another mapping or evidence at the revision read. The file (importFile, or fileText with fileName; CSV or vCard, at most 1 MiB and 1,000 rows) is read by Commons' contact import (parse#ContactFile, read#ContactRows) and staged by reference and hash; the same file staged again by the same user for the same list before it is applied answers the same import. Columns: the Commons presets' for names, email and phone, or those named (emailColumn, phoneColumn, firstNameColumn, lastNameColumn, nameColumn, organizationColumn); evidenceColumn and evidenceDateColumn give a row's own evidence. Evidence: sourceEnumId (PcsImport by default), evidenceDate (the people's original date, never in the future and never today by default: EVIDENCE_DATE_REQUIRED without a date or a date column) and evidenceText, for the rows without their own; a list supplies none (EVIDENCE_REQUIRED without text or column); accept to accept with it (MARKETING_CONSENT_EDIT) rather than ask for confirmation. Each row's preview: a new or an existing contact (matched by the list channel's address alone, among the parties the caller may see; never a personal contact), the address masked, and an exclusion (INVALID_ADDRESS, MISSING_ADDRESS, EVIDENCE_REQUIRED, EVIDENCE_DATE_REQUIRED, EVIDENCE_DATE_INVALID, DUPLICATE_IN_FILE, EMPTY_ROW) or a note (SUPPRESSED, ALREADY_MEMBER, WITHDRAWN). Changes no membership. Needs MARKETING_AUDIENCE_IMPORT and MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, FILE_REQUIRED, FILE_TOO_LARGE, TOO_MANY_ROWS, COLUMN_UNKNOWN, SOURCE_INVALID, EVIDENCE_DATE_REQUIRED, IMPORT_APPLIED, IMPORT_EXPIRED, REVISION_REQUIRED and STALE_REVISION.</description>
+        <description>Stages a file of contacts for a Marketing list and previews it (design §4 ImportFile, ImportEvidence, ImportMatches), or previews a staged import again with another mapping or evidence at the revision read. The file (importFile, or fileText with fileName; CSV or vCard, at most 1 MiB and 1,000 rows) is read by Commons' contact import (parse#ContactFile, read#ContactRows) and staged by reference and hash; the same file staged again by the same user for the same list before it is applied answers the same import. Columns: the Commons presets' for names, email and phone, or those named (emailColumn, phoneColumn, firstNameColumn, lastNameColumn, nameColumn, organizationColumn); evidenceColumn and evidenceDateColumn give a row's own evidence. Evidence: sourceEnumId (PcsImport by default), evidenceDate (the people's original date, never in the future and never today by default: EVIDENCE_DATE_REQUIRED without a date or a date column) and evidenceText, for the rows without their own; a list supplies none (EVIDENCE_REQUIRED without text or column); accept to accept with it (MARKETING_CONSENT_EDIT) rather than ask for confirmation, only for a list whose policy lets staff (CONFIRMATION_REQUIRED). Each row's preview: a new or an existing contact (matched by the list channel's address alone, among the parties the caller may see; never a personal contact), the address masked, and an exclusion (INVALID_ADDRESS, MISSING_ADDRESS, EVIDENCE_REQUIRED, EVIDENCE_DATE_REQUIRED, EVIDENCE_DATE_INVALID, DUPLICATE_IN_FILE, EMPTY_ROW) or a note (SUPPRESSED, ALREADY_MEMBER, WITHDRAWN). Changes no membership. Needs MARKETING_AUDIENCE_IMPORT and MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, FILE_REQUIRED, FILE_TOO_LARGE, TOO_MANY_ROWS, COLUMN_UNKNOWN, SOURCE_INVALID, EVIDENCE_DATE_REQUIRED, IMPORT_APPLIED, IMPORT_EXPIRED, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
             <parameter name="contactListId"/>
             <parameter name="audienceImportId"/>
@@ -399,7 +461,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="apply" noun="AudienceImport" allow-remote="false" transaction-timeout="1800">
-        <description>Applies a previewed import at the revision read (design §4 ImportResults): each row not yet applied, in a transaction of its own, its contact matched or made (a directory contact, import#ContactRow) and its request filed through request#Subscriptions' filing (file#SubscriptionRequest; kind Import, the import and row its source record), decided when applied: pending, accepted (with the import's accept), existing, or refused by the request's reason (WITHDRAWN for a withdrawal after the evidence, CONSENT_WITHDRAWN); a row the preview excluded is invalid or skipped; a row that fails is failed, logged and the rest go on. A restart applies only the rows not yet applied; retryFailed applies the failed ones again. Complete, or partial when a row failed. Needs MARKETING_AUDIENCE_IMPORT and MARKETING_AUDIENCE_EDIT, and MARKETING_CONSENT_EDIT for an import that accepts (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, IMPORT_EXPIRED, REVISION_REQUIRED and STALE_REVISION.</description>
+        <description>Applies a previewed import at the revision read (design §4 ImportResults): each row not yet applied, in a transaction of its own, its contact matched or made (a directory contact, import#ContactRow) and its request filed through request#Subscriptions' filing (file#SubscriptionRequest; kind Import, the import and row its source record), decided when applied: pending (where each person confirms, asked by the list's confirmation message, which the ledger's job sends after the import and not the import itself; the row's reason says so, or why not), accepted (with the import's accept), existing, or refused by the request's reason (WITHDRAWN for a withdrawal after the evidence, CONSENT_WITHDRAWN); a row the preview excluded is invalid or skipped; a row that fails is failed, logged and the rest go on. A restart applies only the rows not yet applied; retryFailed applies the failed ones again. Complete, or partial when a row failed. Needs MARKETING_AUDIENCE_IMPORT and MARKETING_AUDIENCE_EDIT, and MARKETING_CONSENT_EDIT for an import that accepts (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED, CONFIRMATION_REQUIRED (one previewed with acceptance for a list whose people now confirm themselves), IMPORT_EXPIRED, REVISION_REQUIRED and STALE_REVISION.</description>
         <in-parameters>
             <parameter name="audienceImportId" required="true"/>
             <parameter name="expectedRevision"/>
@@ -417,6 +479,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="skippedCount" type="Integer"/>
             <parameter name="failedCount" type="Integer"/>
             <parameter name="stagedCount" type="Integer"/>
+            <parameter name="askedCount" type="Integer"/>
+            <parameter name="notAskedCount" type="Integer"/>
+            <parameter name="notAskedText"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudienceTransfers.js').execute('applyAudienceImport', context))</script></actions>
     </service>
@@ -436,7 +501,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudienceTransfers.js').execute('applyAudienceImportRow', context))</script></actions>
     </service>
     <service verb="get" noun="AudienceImport" allow-remote="false" read-only="true">
-        <description>An import of the caller's organizations (design §4 ImportMatches, ImportResults): its list, file name, state, evidence, who staged and applied it, its expiry, the counts by outcome and by proposed action, and its rows paged (itemList: the row, the proposed action and matched contact, the address masked, the exclusion, the outcome and its reason; outcome filters a state, errors the refused, invalid and failed, excluded the rows the preview left out), with what the caller may do (canPreview, canApply, canRetry, canAccept, canDownloadErrors). Never an address in full. Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); another organization's import RECORD_UNAVAILABLE.</description>
+        <description>An import of the caller's organizations (design §4 ImportMatches, ImportResults): its list, file name, state, evidence, who staged and applied it, its expiry, the counts by outcome and by proposed action, and its rows paged (itemList: the row, the proposed action and matched contact, the address masked, the exclusion, the outcome and its reason; outcome filters a state, errors the refused, invalid and failed, excluded the rows the preview left out), with what the caller may do (canPreview, canApply, canRetry, canAccept, canDownloadErrors) and whether the list asks its people to confirm (asking, as get#List's). Never an address in full. Needs MARKETING_AUDIENCE_VIEW (PERMISSION_DENIED); another organization's import RECORD_UNAVAILABLE.</description>
         <in-parameters>
             <parameter name="audienceImportId" required="true"/>
             <parameter name="outcome"/>
@@ -445,6 +510,7 @@ along with this software (see the LICENSE.md file). If not, see
         </in-parameters>
         <out-parameters>
             <parameter name="audienceImport" type="Map"/>
+            <parameter name="asking" type="Map"/>
             <parameter name="counts" type="Map"/>
             <parameter name="proposed" type="Map"/>
             <parameter name="errorCount" type="Integer"/>
@@ -500,7 +566,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- The merge (MarketingListMerge.js): membership links only, never a party merge -->
     <service verb="preview" noun="ListMerge" allow-remote="false" read-only="true">
-        <description>What merging source lists (sourceListIdList, at most 10, of the target's organization and channel) into a target list (contactListId) would do (design §4 MergeSelection, MergePreview), changing nothing: each member of a source with its source states, its target state and the decision (accepted with the source's evidence, for a member accepted on a source of the target's purpose with a grant of that list, by a holder of MARKETING_CONSENT_EDIT; pending, for a pending member, one of another purpose or one with no evidence; existing; kept, unsubscribed from the target; conflict, withdrawn from a source; skipped), paged (memberList), the totals and the previewKey merge#Lists names. archiveSources is part of the preview. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED (the target), SOURCES_REQUIRED, TOO_MANY_SOURCES, SOURCE_IS_TARGET, LIST_MISMATCH and MERGE_TOO_LARGE (over 2,000 members).</description>
+        <description>What merging source lists (sourceListIdList, at most 10, of the target's organization and channel) into a target list (contactListId) would do (design §4 MergeSelection, MergePreview), changing nothing: each member of a source with its source states, its target state and the decision (accepted with the source's evidence, for a member accepted on a source of the target's purpose with a grant of that list, by a holder of MARKETING_CONSENT_EDIT, where the target's policy lets staff accept; pending, for a pending member, one of another purpose or one with no evidence; existing; kept, unsubscribed from the target; conflict, withdrawn from a source; skipped), paged (memberList), the totals and the previewKey merge#Lists names. archiveSources is part of the preview. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses RECORD_UNAVAILABLE, LIST_ARCHIVED (the target), SOURCES_REQUIRED, TOO_MANY_SOURCES, SOURCE_IS_TARGET, LIST_MISMATCH and MERGE_TOO_LARGE (over 2,000 members).</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="sourceListIdList" type="List"/>
@@ -518,6 +584,7 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="carriedCount" type="Integer"/>
             <parameter name="conflictCount" type="Integer"/>
             <parameter name="canAccept" type="Boolean"/>
+            <parameter name="asking" type="Map"><description>As get#List's, of the target</description></parameter>
             <parameter name="memberList" type="List"/>
             <parameter name="memberListCount" type="Integer"/>
             <parameter name="memberListPageIndex" type="Integer"/>
@@ -530,7 +597,7 @@ along with this software (see the LICENSE.md file). If not, see
     </service>
     <!-- hemp: mr-mantle:process/JoinList -->
     <service verb="merge" noun="Lists" allow-remote="false" transaction-timeout="1800">
-        <description>Applies a previewed merge (design §4 ApplyMerge) when the lists are as previewed (previewKey; else STALE_PREVIEW): each carried member filed on the target through request#Subscriptions' filing, each in a transaction of its own (kind List merge, the source list its source record; accepted with the source grant's evidence and date, or pending), decided when applied, so a withdrawal later than the evidence is refused WITHDRAWN; the source rows kept, the sources archived when asked (a source held by a send stays open, named in archiveRefusals). Never a party merge; nothing pending or withdrawn promoted. operationKey (at most 40 characters) answers a retry with the first result. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses REASON_REQUIRED, PREVIEW_REQUIRED, OPERATION_KEY_REQUIRED, OPERATION_KEY_CONFLICT and preview#ListMerge's refusals.</description>
+        <description>Applies a previewed merge (design §4 ApplyMerge) when the lists are as previewed (previewKey; else STALE_PREVIEW): each carried member filed on the target through request#Subscriptions' filing, each in a transaction of its own (kind List merge, the source list its source record; accepted with the source grant's evidence and date, or pending and asked by the target's confirmation message through the ledger's job), decided when applied, so a withdrawal later than the evidence is refused WITHDRAWN; the source rows kept, the sources archived when asked (a source held by a send stays open, named in archiveRefusals). Never a party merge; nothing pending or withdrawn promoted. operationKey (at most 40 characters) answers a retry with the first result. Needs MARKETING_AUDIENCE_EDIT (PERMISSION_DENIED); refuses REASON_REQUIRED, PREVIEW_REQUIRED, OPERATION_KEY_REQUIRED, OPERATION_KEY_CONFLICT and preview#ListMerge's refusals.</description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
             <parameter name="sourceListIdList" type="List"/>
@@ -548,6 +615,9 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="skippedCount" type="Integer"/>
             <parameter name="archivedCount" type="Integer"/>
             <parameter name="archiveRefusals" type="List"/>
+            <parameter name="askedCount" type="Integer"/>
+            <parameter name="notAskedCount" type="Integer"/>
+            <parameter name="notAskedText"/>
             <parameter name="refusals" type="List"/>
             <parameter name="alreadyApplied" type="Boolean"/>
         </out-parameters>

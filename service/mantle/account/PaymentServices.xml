@@ -4226,6 +4226,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
 
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="request" noun="PaymentApproval" allow-remote="false">
         <description>Ask for the approval of a single outgoing payment above the organization's amount for a second person
             (AccountingPolicy.paymentApprovalAmount): a PaymentApproval notification to the organization's users who may
@@ -4241,6 +4242,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
             .execute('request', context)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="approve" noun="Payment" allow-remote="false">
         <description>Approve a single outgoing payment above the organization's amount for a second person, asked for or not, as
             the user read it: its amount, currency, type, parties, instrument and methods. A change of any of them ends the
@@ -4261,6 +4263,7 @@ along with this software (see the LICENSE.md file). If not, see
         <actions><script>ec.resource.script('component://mr-mantle/service/mantle/account/PaymentApprovals.js')
             .execute('approve', context)</script></actions>
     </service>
+    <!-- hemp: mr-mantle:process/ApprovePayment -->
     <service verb="deliver" noun="RefundPayment" allow-remote="false">
         <description>Deliver a refund that stayed promised for a second person's approval and needs it no more, dated now or on
             effectiveDate: it posts and is applied to the original payment, or to the credit it was made for. Needs

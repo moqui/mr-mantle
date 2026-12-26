@@ -435,7 +435,8 @@ along with this software (see the LICENSE.md file). If not, see
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WeClosed" toStatusId="WeInPlanning" transitionName="Re-open"/>
             <moqui.basic.StatusFlowTransition statusFlowId="Default" statusId="WeCancelled" toStatusId="WeInPlanning" transitionName="Re-open"/>
 
-            <moqui.basic.StatusFlow statusFlowId="WorkEffortOther" description="Other, more lenient, status transitions for WorkEffort"/>
+            <moqui.basic.StatusFlow statusFlowId="WorkEffortOther" description="Other, more lenient, status transitions for WorkEffort"
+                    managedBy="mr-mantle"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortOther" statusId="WeInPlanning" toStatusId="WeClosed" transitionName="Close"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortOther" statusId="WeApproved" toStatusId="WeClosed" transitionName="Close"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortOther" statusId="WeInProgress" toStatusId="WeClosed" transitionName="Close"/>
@@ -450,7 +451,7 @@ along with this software (see the LICENSE.md file). If not, see
             <!-- for the tasks of a software project (WorkEffort.statusFlowId of the project): work in progress goes to review and
                 testing before it is complete, with the moves back when a review or a test sends it back -->
             <moqui.basic.StatusFlow statusFlowId="WorkEffortDevelopment" statusTypeId="WorkEffort"
-                    description="Development"/>
+                    description="Development" managedBy="mr-mantle"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeApproved" transitionName="Approve"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeInProgress" transitionName="Begin"/>
             <moqui.basic.StatusFlowTransition statusFlowId="WorkEffortDevelopment" statusId="WeInPlanning" toStatusId="WeCancelled" transitionName="Cancel"/>
@@ -1002,8 +1003,9 @@ along with this software (see the LICENSE.md file). If not, see
             expands the rule; the older WorkEffort.recurStartCron, recurLimit and recurEndDate stay for jobs.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
-        <field name="rrule" type="text-long"/>
-        <field name="exdates" type="text-very-long"/>
+        <!-- audited: when a date left the rule says whether it had begun by then (EventRegistrationsCalledOff.js) -->
+        <field name="rrule" type="text-long" enable-audit-log="update"/>
+        <field name="exdates" type="text-very-long" enable-audit-log="true"/>
         <field name="rdates" type="text-very-long"/>
         <field name="timeZone" type="text-short"/>
         <field name="recurFromCompletion" type="text-indicator"><description>Y for a recurring task whose next dates count
@@ -1151,7 +1153,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkFlow" package="mantle.work.effort" use="configuration" cache="true">
         <description>A status flow that is the projects' own: made and changed in Projects' settings and chosen by a project. Its
             moves are for work items, so a move that only such flows have is no move of other work (a run, a work order, a
-            shipment, a project itself).</description>
+            shipment, a project itself). The same holds for a flow that no component keeps (StatusFlow.managedBy), but for
+            work that names it.</description>
         <field name="statusFlowId" type="id" is-pk="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>When the flow ended: no project takes it
             from then, and those that have it keep it.</description></field>

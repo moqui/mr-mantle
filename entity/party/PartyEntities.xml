@@ -454,6 +454,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="operationKey" type="text-medium"/>
         <field name="waitsForUserIds" type="text-long"><description>The users who were told that its steps wait for them (the
             IdentityOperatorRequest topic), separated by commas: the People record of a separation names them.</description></field>
+        <field name="resourcesReadDate" type="date-time"><description>When what the person owns was last looked up for the
+            operation of a separation or a fixed term's end (read#LeaverResources); before its date it is looked up again on it.</description></field>
         <relationship type="one" related="moqui.security.UserAccount"/>
         <relationship type="one" related="mantle.party.Party" short-alias="organization">
             <key-map field-name="organizationPartyId" related="partyId"/></relationship>
@@ -479,7 +481,8 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="userLifecycleOperationId" type="id" is-pk="true"/>
         <field name="stepSeqId" type="id" is-pk="true"/>
         <field name="stepKind" type="text-short"><description>disableAccount, endDate, revokeAccess, endRelationships,
-            endMemberships, enableAccount, pause or transfer; a provisioning's membership, invite, grants and notify.</description></field>
+            endMemberships, enableAccount, pause, transfer or lookup (what a leaver owns that could not be looked up); a
+            provisioning's membership, invite, grants and notify.</description></field>
         <field name="providerKey" type="text-medium"><description>identity for the account's own steps, else the participant's
             key (the app's registration).</description></field>
         <field name="ownerApp" type="text-short"/>
@@ -493,6 +496,8 @@ along with this software (see the LICENSE.md file). If not, see
             transfer).</description></field>
         <field name="resourceParameter" type="text-short"><description>The owner's name for the resource's id among the
             transfer service's parameters.</description></field>
+        <field name="requiredPermission" type="id-long"><description>A participant step's permission to read and move the
+            owner's records: who lacks it reads the kind of the resource, not its name.</description></field>
         <field name="toUserId" type="id"><description>The new owner a transfer went to.</description></field>
         <field name="statusId" type="id" enable-audit-log="true"><description>UlstDone, UlstFailed, UlstWaiting (for a new
             owner, or an identity operator), UlstSkipped or UlstScheduled (run on the operation's date).</description></field>
@@ -1161,7 +1166,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="personalTitle" type="text-medium"/>
         <field name="suffix" type="text-medium"/>
         <field name="nickname" type="text-medium"/>
+        <!-- hemp: mr-mantle:data-statement/ContactInformation#d3kpv -->
         <field name="gender" type="text-indicator"/>
+        <!-- hemp: mr-mantle:data-statement/ContactInformation#d3kpv -->
         <field name="birthDate" type="date"/>
         <field name="deceasedDate" type="date"/>
         <field name="height" type="number-float"/>

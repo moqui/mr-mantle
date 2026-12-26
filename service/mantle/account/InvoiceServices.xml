@@ -5286,6 +5286,29 @@ along with this software (see the LICENSE.md file). If not, see
             <set field="invoiceIdList" from="created.invoiceIdList"/>
         </actions>
     </service>
+    <!-- hemp: mr-mantle:process/IssueInvoice -->
+    <service verb="request" noun="InvoiceApproval" allow-remote="false">
+        <description>Send a draft of a customer's invoice or credit for approval: the InvoiceApproval notification goes to the
+            organization's users who may approve it (INVOICE_APPROVE) and may open a customer's invoice (ACCOUNTING_VIEW,
+            ACCOUNTING_ADMIN or RECEIVABLE_VIEW), and is marked read once the draft is approved, finalized or cancelled
+            (change#InvoiceState). notifiedCount is how many they are, 0 when no one who works for the organization may. The
+            draft stays as it is; asked for again, the new notification replaces the one before. Refuses a bill
+            (RECEIVABLE_ONLY), an invoice that is no draft (STATE_TRANSITION_INVALID) or is not complete, one that needs no
+            approval (APPROVAL_NOT_REQUIRED) and a stale lastUpdatedStamp. Needs RECEIVABLE_EDIT in the organization.</description>
+        <in-parameters>
+            <parameter name="invoiceId" required="true"/>
+            <parameter name="organizationPartyId"/>
+            <parameter name="lastUpdatedStamp" type="Timestamp" required="true"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="notificationMessageId"/>
+            <parameter name="notifiedCount" type="Integer"/>
+        </out-parameters>
+        <actions>
+            <script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/account/InvoiceWorkflow.js').execute('requestApproval',
+                {invoiceId:invoiceId, organizationPartyId:organizationPartyId, lastUpdatedStamp:lastUpdatedStamp}))</script>
+        </actions>
+    </service>
     <!-- hemp: mr-mantle:process/ApproveBill -->
     <service verb="request" noun="PayableApproval" allow-remote="false">
         <description>Send a reviewed bill for approval: an incoming bill with lines is received (change#InvoiceState) and

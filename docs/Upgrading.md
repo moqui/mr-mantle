@@ -4,6 +4,40 @@ The table check adds new tables and columns on start, but never changes a primar
 `docs/Run-Deploy.md`, Upgrading). A Mantle entity whose key changed needs its table rebuilt once on a database made
 before the change. A new database needs nothing.
 
+## The registrations of a cancelled event (December 2026)
+
+`cancel#EventOccurrence` still changes no registration. In a cancelled event, or a cancelled date of a recurring one,
+`complete#Registration`, `start#RegistrationPayment` and `confirm#Registration` are now refused, its waitlist waits, and no ticket or
+reminder goes out. A payment already under way, or an order Sales approves later, still confirms its place, which then counts as open.
+`cancel#EventRegistrations` cancels what is open and refunds it in full, for a holder of `MARKETING_EVENT_MANAGE`. It takes a date that had
+begun when it was cancelled only when that date is named, and leaves who was checked in to it. After the upgrade, Marketing's Home and Today show the
+events cancelled before they began that still have open registrations. `EventRegistration.eventCancelled` is new, and empty for those
+cancelled before.
+
+`WorkEffortRecurrence.exdates` and `rrule` now have an audit log, which says when a date was cancelled. Of a date cancelled before the upgrade
+the last change of its series stands in: one whose series was changed after the date began is taken only when it is named.
+
+## Who confirms for a mailing list, and its two notices (December 2026)
+
+Three settings of a list's subscription policy (`ContactListPolicy`) did nothing for the people whom staff add. Now they do:
+
+- `confirmationRequired`, where no value and a list with no policy count as on: staff accept nobody. `request#Subscriptions`, `preview#AudienceImport`,
+  `apply#AudienceImport`, `merge#Lists`, `subscribe#ContactListParty` and `add#ContactListParty` are refused with `CONFIRMATION_REQUIRED` for another person.
+  Set it to N on each list for which staff, or an integration of yours, accept with evidence. Who is accepted already stays so.
+- `confirmEmailTemplateId`: the people whom staff add to such a list get this message, with a link that works for seven days. Without it, or without a
+  ready sending profile for transactional email or a published site with the Marketing app, they wait and get nothing, and the list says why. Who waited
+  before the upgrade is not asked by it: a marketer asks one with `ask#Subscription`, or adds them again.
+- `noticeEmailTemplateId` and `unsubscribeNoticeEmailTemplateId`: a template chosen before the upgrade is sent from now on, to who joins and to who
+  leaves. Clear it where that is not wanted.
+
+`end#ContactListParty`, and with it `leave#ContactList` and `remove#ContactListParty`, now records the withdrawal from a Marketing list
+(`PartyConsent`), as an unsubscribe does, so nobody asks who left that way. `join#ContactList` by the person themselves takes it back,
+also as a request to join a private list.
+
+The messages of an import, a merge or any request for more than one person wait for the job `run_MessageDeliveries`: 200 messages a run, every two
+minutes, within the hourly limit and quiet hours of the sending profile. Load the seed data for the new source
+`MdsrcSubscriptionNotice`. `SubscriptionRequest.askCode` is new, and empty for the requests before.
+
 ## A work item's status goes along its own flow (December 2026)
 
 A status of a work item (a task of a project or of none, not a production run's, a work order's or a shipment's) changes only by a move that
@@ -16,7 +50,8 @@ write of the entity took a move that any flow had, so an item of the Development
   leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
 - A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
-  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+  move that only such flows have, unless its record names the flow. A flow of a component of yours opens its moves to it as before once its
+  `StatusFlow` row has the component's name in `managedBy`; one with none is the instance's own, and opens them only to work that names it.
 - A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
   administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
 - A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project
@@ -211,6 +246,17 @@ billed beyond what was ordered, so a later shipment of the line bills nothing.
 **A reservation of an open order** is for the line's quantity, two pieces for two boxes.
 `mantle.product.AssetServices.reserve#AssetForOrderItem` with `resetReservations` reserves all eight, less what is packed
 already, and says what is not available. It does nothing for a completed order, which needs nothing.
+
+## A case workflow is one that this component keeps (December 2026)
+
+`save#ServiceDefaults`, `save#ServiceRequestType`, `save#CaseWorkflow` and `save#CaseStatusMapping` take only a case workflow: a `StatusFlow` of type
+Request whose `managedBy` is mr-mantle, as `save#CaseWorkflow` makes it. Any other flow gets `WORKFLOW_UNKNOWN`. No data has to change:
+
+- A workflow made before `managedBy` was there is known by its moves or labels (`CaseTransition`, `CaseStatusMapping`), and gets its `managedBy` with
+  its next move.
+- A policy or a request type that names any other flow of requests keeps it, and may be saved with it. Its cases go on as before: the default
+  workflow's labels and moves, of which the engine allows those that the flow has. Customer Service's Status categories says so, and does not
+  change the flow.
 
 ## A support case's internal notes (December 2026)
 
@@ -490,6 +536,12 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
   organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
   beside the separation that access is still open and whom it waits for.
+- A separation lists what the person owns as steps of its operation that wait for a new owner, as a disable does, once the app
+  names its lookup in `mantle@leaver-resources-service` (BOSS does; empty, nothing is listed). A separation of the last 90 days
+  recorded before the upgrade is looked up by the next run of the daily job `apply_EmploymentDueAssignments`, and its
+  operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
+  person pause then too, once their access is ended.
+- A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
@@ -1332,3 +1384,10 @@ and tax records and their file (`PayrollDocumentServices`) are refused without `
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
 `data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
+
+## A held message is decided by who may work in its queue (December 2026)
+
+`review#HeldRequest` asks for the queue, as every change of a case does: what is held for review in a restricted queue is accepted or
+dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
+BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
+can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.

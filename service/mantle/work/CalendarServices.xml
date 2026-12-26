@@ -283,8 +283,9 @@ along with this software (see the LICENSE.md file). If not, see
     <service verb="find" noun="OwnedCalendars" allow-remote="false">
         <description>What userId owns of calendars: the shared and resource calendars their party owns, and the calendars an
             organization owns that they alone manage (a direct CalpManage share and no other current manage share), each
-            {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note}; names only, never events.
-            The caller's own, or another user's with CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
+            {resourceId (the calendarId), resourceName, resourceKind calendar, transferable, note, organizationPartyId (the
+            organization that owns it, of such a one)}; names only, never events. The caller's own, or another user's with
+            CALENDAR_OWNER_CHANGE; a calendar of an organization such an operator
             does not work for is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
@@ -308,15 +309,16 @@ along with this software (see the LICENSE.md file). If not, see
                         .condition('permissionEnumId', 'CalpManage').condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
                         .filter((other) => other.userId !== userId)
                 if (others.length) continue
-                const owned = userId !== ec.user.userId &&
+                const ofOrganization =
                         ec.entity.find('mantle.party.Organization').condition('partyId', row.ownerPartyId).disableAuthz().one() != null
-                if (owned && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
+                const organizationPartyId = ofOrganization ? row.ownerPartyId : null
+                if (ofOrganization && userId !== ec.user.userId && !handsOver('CALENDAR_OWNER_CHANGE', row.ownerPartyId)) {
                     resourceList.push({resourceId: row.calendarId, resourceName: 'Calendar of another organization',
-                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization'})
+                        resourceKind: 'calendar', transferable: false, note: 'Handed over by an operator of its organization', organizationPartyId})
                     continue
                 }
                 resourceList.push({resourceId: row.calendarId, resourceName: row.calendarName || row.calendarId, resourceKind: 'calendar',
-                    transferable: true, note: 'Only manager'})
+                    transferable: true, note: 'Only manager', organizationPartyId})
             }
         ]]></script></actions>
     </service>
@@ -325,7 +327,8 @@ along with this software (see the LICENSE.md file). If not, see
             owns gets toUserId's party as its owner; a calendar an organization owns that fromUserId manages (a direct
             CalpManage share) gets toUserId as its manager in fromUserId's place (fromUserId's direct shares end). By
             fromUserId, or with CALENDAR_OWNER_CHANGE, an organization's calendar by who works for that organization
-            (another's is refused: ORGANIZATION_DENIED). The new owner must be an enabled account with a party, not ended, not
+            (another's is refused: ORGANIZATION_DENIED). The calendar's publish link ends, whoever made it, which note says: the
+            new owner may make a new one. The new owner must be an enabled account with a party, not ended, not
             an external user (EXTERNAL_USER), and for an organization's calendar work for that organization (a current
             agent, employee or member relationship). A personal calendar stays with its user. Logged with the
             reason.</description>
@@ -382,6 +385,12 @@ along with this software (see the LICENSE.md file). If not, see
                     share.create()
                 }
             }
+            // the link by which anyone reads the calendar is its owner's to give
+            const links = Array.from(ec.entity.find('mantle.work.calendar.CalendarShare').condition('calendarId', calendarId)
+                    .condition(cf.makeConditionDate('fromDate', 'thruDate', null)).disableAuthz().list())
+                    .filter((share) => share.publishToken && !share.userId && !share.userGroupId && !share.partyId)
+            for (const link of links) { link.set('thruDate', ec.user.nowTimestamp); link.update() }
+            if (links.length) note = 'The link by which anyone could read it ended. The new owner can make a new one.'
             transferred = true
             ec.logger.info(`Calendar ${calendarId} owner ${fromUserId} -> ${toUserId} by ${ec.user.username}${reason ? ': ' + reason : ''}`)
         ]]></script></actions>

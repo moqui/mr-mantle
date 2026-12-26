@@ -92,9 +92,11 @@ feature("contacts, an organization's lists, one requiring unsubscribe confirmati
         makeList("news", "NEWSLETTER", "Consent News", orgId)
         makeList("promo", "MARKETING", "Consent Offers", orgId)
         makeList("confirm", "MARKETING", "Consent Confirmed", orgId)
+        // staff may accept for these two lists; the others have each person confirm
+        call("create#mantle.marketing.contact.ContactListPolicy", { contactListId: list.promo, confirmationRequired: "N", fromDate: ec.user.nowTimestamp })
         makeList("other", "NEWSLETTER", "Other News", otherOrgId)
         call("create#mantle.marketing.contact.ContactListPolicy", { contactListId: list.confirm, unsubscribeConfirmationRequired: "Y",
-            fromDate: ec.user.nowTimestamp })
+            confirmationRequired: "N", fromDate: ec.user.nowTimestamp })
         mailboxId = call("mantle.marketing.ContactListServices.create#ContactList", { contactListTypeEnumId: "MAILBOX",
             contactListName: "Consent team room", memberPartyIdList: [party.Cora, party.Dale] }).contactListId
         const join = (key, first) => call("create#mantle.marketing.contact.ContactListParty", { contactListId: list[key], partyId: party[first],

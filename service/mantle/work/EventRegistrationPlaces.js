@@ -42,6 +42,7 @@ const REGISTRATION = "mantle.work.registration.EventRegistration"
 const RESERVATION = "mantle.work.registration.EventReservation"
 const ACTION = "mantle.work.registration.EventRegistrationAction"
 const TERMS = "mantle.work.registration.EventRegistrationTerms"
+const ATTENDANCE = "mantle.work.registration.EventAttendance"
 const WORK_EFFORT = "mantle.work.effort.WorkEffort"
 const PUBLICATION = "mantle.party.FormPublication"
 // the places that count against capacity (P16's SEAT_STATES), the ones still alive, and the ones a cancellation ends
@@ -250,6 +251,17 @@ function ruleSourceOf(offer, termsRevision) {
             : null
     return terms || offer
 }
+// Whether an offer's occurrence is still one of its event: in a cancelled one nobody completes a registration or starts a payment and
+// no one confirms a place by hand; what is left of it is cancelled (cancel#EventRegistrations). A payment already under way that
+// arrives, and an order that Sales approves later, still confirm their places: these are then open as the others are, and that step
+// cancels and refunds them.
+function takesPlace(offer) {
+    const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
+    return !!workEffort && !!setup().occurrenceOf(workEffort, ms(offer.occurrenceStart))
+}
+function requireOccurrence(offer) {
+    if (!takesPlace(offer)) denied("OFFER_UNAVAILABLE", "This registration is not open: the event does not take place on its date any more")
+}
 // When the place's occurrence starts (the event's rule may have moved it), in millis.
 function startOf(offer) {
     const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
@@ -426,6 +438,7 @@ function complete(reservation, p) {
     const current = one(RESERVATION, {eventReservationId: reservation.eventReservationId})
     const places = placesOf(reservation.eventReservationId).filter(row => ["EvrHeld", "EvrWaitlisted"].includes(row.statusId))
     if (current.completedDate) return Object.assign({replay: true}, stateOfReservation(current, offer))
+    requireOccurrence(offer)
     if (!places.length) denied("HOLD_EXPIRED", "These places are no longer held; start again")
     if (places.some(row => row.statusId === "EvrHeld" && !holdLive(row)))
         denied("HOLD_EXPIRED", "The hold on these places ended; start again")
@@ -524,7 +537,7 @@ function confirmFree(eventReservationId) {
     if (!reservation?.completedDate) return []
     const {offer} = lockOffer(reservation.eventRegistrationOfferId)
     const held = placesOf(eventReservationId).filter(row => row.statusId === "EvrHeld" && holdLive(row))
-    if (!held.length || held.some(row => paidOf(row, offer))) return []
+    if (!held.length || held.some(row => paidOf(row, offer)) || !takesPlace(offer)) return []
     return confirmPlaces(
         held.map(row => row.eventRegistrationId),
         "Free registration: the buyer's address confirmed"
@@ -576,7 +589,8 @@ function stateOfReservation(reservation, offer) {
 // Places cancelled once under the offer's lock: each live place's seat released, its entry code revoked, a paid place's refund
 // handed to Accounting after the commit; then the waitlist offered and the order cancelled when none of its places is left.
 // percentOf(row, offer) gives each paid place's refund percentage (the caller's decision: the rule, 100, or staff's); none: 100.
-function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = null) {
+// eventCancelled: cancelled because their event was (EventRegistrationsCalledOff.js), which each place keeps.
+function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = null, eventCancelled = false) {
     const byOffer = new Map()
     for (const eventRegistrationId of registrationIds) {
         const row = one(REGISTRATION, {eventRegistrationId})
@@ -603,7 +617,8 @@ function cancelPlaces(registrationIds, reason, operationKey = null, percentOf = 
                     credentialHash: null,
                     credentialRevision: row.credentialHash ? Number(row.credentialRevision || 0) + 1 : row.credentialRevision,
                     refundStatusId: paid ? "ErfRequested" : row.refundStatusId || null,
-                    refundPercent
+                    refundPercent,
+                    eventCancelled: eventCancelled ? "Y" : null
                 },
                 reason
             )
@@ -817,7 +832,9 @@ function findRegistrations(p) {
     }
     if (!offerIds.length) return Object.assign({canEnter: true}, lib.pageList([], p, "registrationList"))
     let query = find(REGISTRATION).condition("eventRegistrationOfferId", "in", offerIds)
-    if (!blank(p.statusId)) query = query.condition("statusId", text(p.statusId))
+    // open: every state a cancellation ends
+    if (p.statusId === "open") query = query.condition("statusId", "in", LIVE_STATES)
+    else if (!blank(p.statusId)) query = query.condition("statusId", text(p.statusId))
     if (!blank(p.ticketTypeId)) query = query.condition("eventTicketTypeId", text(p.ticketTypeId))
     const term = text(p.term)
     if (term) {
@@ -863,6 +880,12 @@ function findRegistrations(p) {
         return offers.get(id)
     }
     const found = Array.from(query.orderBy("-createdDate").limit(limits.find).list())
+    const checkIns = new Map()
+    for (let index = 0; index < found.length; index += 200) {
+        const ids = found.slice(index, index + 200).map(row => row.eventRegistrationId)
+        for (const row of find(ATTENDANCE).condition("eventRegistrationId", "in", ids).list())
+            checkIns.set(row.eventRegistrationId, row.checkInDate)
+    }
     const list = found.map(row => {
         const offer = offerOfRow(row.eventRegistrationOfferId)
         return Object.assign(placeView(row, offer, {internal: true}), {
@@ -870,6 +893,7 @@ function findRegistrations(p) {
             offerTitle: offer?.publicTitle || "",
             occurrenceText: offer ? lib.dateText(offer.occurrenceStart) : "",
             createdText: lib.dateText(row.createdDate),
+            checkInText: lib.dateText(checkIns.get(row.eventRegistrationId)),
             paymentText: payments().paymentText(row),
             revision: ms(row.lastUpdatedStamp)
         })
@@ -1003,6 +1027,8 @@ function confirmRegistration(p) {
     const row = one(REGISTRATION, {eventRegistrationId: found.eventRegistrationId})
     requireRevision(row, p.expectedRevision)
     if (row.statusId === "EvrConfirmed") return {registrationId: row.eventRegistrationId, statusId: row.statusId}
+    if (setup().isCalledOff(one(WORK_EFFORT, {workEffortId: offer.workEffortId}), offer))
+        denied("EVENT_CANCELLED", "The event is cancelled: cancel its registrations instead")
     if (row.statusId === "EvrHeld") {
         if (!holdLive(row)) denied("HOLD_EXPIRED", "The hold ended; reserve again")
         if (paidOf(row, offer) && !payments().paidFor(row))
@@ -1034,7 +1060,7 @@ function confirmRegistration(p) {
 function percentInput(value) {
     if (blank(value)) return null
     const percent = Number(String(value).trim())
-    if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Math.round(percent * 100) !== percent * 100)
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Number(percent.toFixed(2)) !== percent)
         denied("VALUE_INVALID[refundPercent]", "The refund is a percentage from 0 to 100, at most two decimals")
     return percent
 }
@@ -1279,6 +1305,7 @@ const operations = {
     limits,
     holdLive,
     occupies,
+    requireOccurrence,
     lockOffer,
     record,
     move,
@@ -1295,6 +1322,8 @@ const operations = {
     reissueCode,
     registrationOfCode,
     cancelTermsOf,
+    percentInput,
+    staffPercentOf,
     ruleSourceOf,
     personOf,
     personInput,

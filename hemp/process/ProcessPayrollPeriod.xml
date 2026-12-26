@@ -27,6 +27,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.humanres.PayrollServices.create#PeriodPayments"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.get#UsaIrsW2FormData"/>
     <link type="implements" artifact="service:mantle.humanres.PayrollDocumentServices.generate#Efw2File"/>
+    <link type="code" file="service/mantle/humanres/PayPeriodAccess.js"/>
     <trigger>A pay period is over and someone starts its processing.</trigger>
     <step id="t2fhd"><text>Take the salary for the days of the period, or the time not paid yet at its
         rates.</text></step>

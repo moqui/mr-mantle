@@ -106,6 +106,38 @@ function shareOf(row) {
         .filter(line => line.orderItemSeqId === row.orderItemSeqId || line.parentItemSeqId === row.orderItemSeqId)
         .reduce((sum, line) => sum.add(quantityOf(line).multiply(dec(line.unitAmount))), dec(0))
 }
+// What a set of places have paid, together: how many are paid, and their shares by currency as text. Their payments and order lines
+// are read a chunk at a time, for an event with many places.
+function openAmounts(registrations) {
+    const byId = (entityName, field, ids, visit) => {
+        for (let index = 0; index < ids.length; index += 200)
+            for (const row of find(entityName)
+                .condition(field, "in", ids.slice(index, index + 200))
+                .list())
+                visit(row)
+    }
+    const distinct = field => [...new Set(registrations.map(row => row[field]).filter(Boolean))]
+    const payments = new Map()
+    byId(P, "paymentId", distinct("paymentId"), row => payments.set(row.paymentId, row))
+    const paid = registrations.filter(row => approvedStatuses.includes(payments.get(row.paymentId)?.statusId))
+    const lines = new Map()
+    byId("mantle.order.OrderItem", "orderId", [...new Set(paid.map(row => row.orderId).filter(Boolean))], line => {
+        for (const seqId of new Set([line.orderItemSeqId, line.parentItemSeqId].filter(Boolean))) {
+            const key = line.orderId + ":" + seqId
+            lines.set(key, (lines.get(key) || dec(0)).add(dec(line.quantity ?? 1).multiply(dec(line.unitAmount))))
+        }
+    })
+    const totals = new Map()
+    for (const row of paid) {
+        const currencyUomId = payments.get(row.paymentId).amountUomId
+        const share = lines.get(row.orderId + ":" + row.orderItemSeqId) || dec(0)
+        totals.set(currencyUomId, (totals.get(currencyUomId) || dec(0)).add(share))
+    }
+    return {
+        paidCount: paid.length,
+        paidText: [...totals].map(([currencyUomId, sum]) => moneyText(sum, currencyUomId)).join(" + ")
+    }
+}
 function paymentText(row) {
     const payment = paymentOf(row)
     if (!payment)
@@ -291,6 +323,7 @@ function startPayment(eventReservationId, expectedPriceKey = null, visitorKey = 
             .filter(row => row.statusId === "EvrHeld")
         if (!held.length || held.some(row => !places().holdLive(row)))
             denied("HOLD_EXPIRED", "The hold on these places ended; start again")
+        places().requireOccurrence(offer)
         if (!held.some(row => places().paidOf(row, offer))) denied("NOT_DUE", "Nothing is due")
         // the price the payer was shown: a change since is shown again, never charged unseen
         if (expectedPriceKey != null) {
@@ -840,6 +873,7 @@ function reconcile(p) {
     paymentOf,
     paymentText,
     shareOf,
+    openAmounts,
     startPayment,
     quoteOf,
     quoteText,

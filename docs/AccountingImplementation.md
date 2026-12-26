@@ -408,6 +408,9 @@ term, else for a bill the supplier's term in effect on the invoice date, else fo
   tax and charges. With nothing left, `create#EntireOrderPartInvoice` makes no invoice, nor does a shipment of lines that are all
   billed, unless a sale's part has charges no invoice has: they are billed by the next shipment of it, where they come to more
   than nothing (`ShipmentCharges.js`).
+- `request#InvoiceApproval` (`RECEIVABLE_EDIT`): a customer's draft that needs an approver sends `InvoiceApproval` to the
+  organization's users who hold `INVOICE_APPROVE` and may open a customer's invoice (`ACCOUNTING_VIEW`, `ACCOUNTING_ADMIN` or
+  `RECEIVABLE_VIEW`), and answers how many they are (`notifiedCount`); its approval, finalization or cancel marks it read.
 - `request#PayableApproval` (`PAYABLE_EDIT`): an incoming bill is received and `BillApproval` sent to the
   organization's users who hold `INVOICE_APPROVE`.
 - `approve#Payable` (`INVOICE_APPROVE`): a bill's posting day when given, then `change#InvoiceState`'s approval; the

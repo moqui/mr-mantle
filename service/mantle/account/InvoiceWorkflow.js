@@ -309,6 +309,8 @@ function capabilities(found, totals) {
         canDraftEdit: canEdit && draft && !posted,
         approvalRequired,
         canApprove: (draft || intercompany) && !approveRefusal,
+        // a draft its editor may not approve, sent to those who may (request#InvoiceApproval)
+        canRequestApproval: canEdit && found.receivable && approvalRequired && !!approveRefusal,
         // a bill sent for approval (an incoming one)
         canReceive: canEdit && record.statusId === "InvoiceIncoming" && !posted,
         intercompanyBill: intercompany,
@@ -670,13 +672,18 @@ function issue(scope, p, preference, action) {
         denied("APPROVAL_REQUIRED", "A finance approver must approve this version before it is finalized")
     return scope.receivable ? "InvoiceFinalized" : "InvoiceApproved"
 }
-function reopen(scope, p, preference, action) {
-    const record = scope.record
+// Why an invoice is neither taken back to a draft nor cancelled now, as its refusal's code and words: null where it may be.
+function reopenRefusal(record) {
     if (lib.totals(record).appliedPayments.compare(0) !== 0)
-        denied("INVOICE_APPLIED", "Unapply the invoice before changing its state")
-    if (isPosted(record.invoiceId)) denied("INVOICE_POSTED", "Correct a posted invoice with a linked credit")
+        return ["INVOICE_APPLIED", "Unapply the invoice before changing its state"]
+    if (isPosted(record.invoiceId)) return ["INVOICE_POSTED", "Correct a posted invoice with a linked credit"]
     if (!changeableStatuses.includes(record.statusId))
-        denied("STATE_TRANSITION_INVALID", "This invoice cannot be changed that way now")
+        return ["STATE_TRANSITION_INVALID", "This invoice cannot be changed that way now"]
+    return null
+}
+function reopen(scope, p, preference, action) {
+    const refused = reopenRefusal(scope.record)
+    if (refused) denied(...refused)
     if (!String(p.changeReason || "").trim()) denied("REASON_REQUIRED", "Give a reason for this invoice change")
     if (action === "cancel") return "InvoiceCancelled"
     return scope.receivable ? "InvoiceInProcess" : "InvoiceReceived"
@@ -701,6 +708,29 @@ function requireRevision(record, p) {
     if (p.lastUpdatedStamp != null) lib.revision(record, p.lastUpdatedStamp)
     else if (!p.sourceVersion || p.sourceVersion !== lib.fingerprint(record))
         denied("STALE_REVISION", "Review the current invoice before changing its state")
+}
+// request#InvoiceApproval: a draft of a customer's invoice or credit that needs an approver, sent to those who may approve it
+// (the InvoiceApproval notification). The draft stays as it is, and asked for again it replaces the notification before.
+const approvalNotices = (op, p) =>
+    ec.resource.script("component://mr-mantle/service/mantle/account/Payables.js").execute(op, {topic: "InvoiceApproval", ...p})
+function requestApproval(p) {
+    const scope = lib.writeInvoice(p)
+    const {record, organizationPartyId} = scope
+    if (!scope.receivable) denied("RECEIVABLE_ONLY", "A supplier's bill is sent for approval on the bill")
+    if (!draftStatuses.includes(record.statusId)) denied("STATE_TRANSITION_INVALID", "Only a draft is sent for approval")
+    requireRevision(record, p)
+    requireComplete(scope)
+    if (approvedNow(record) || !(bookNeedsApproval(record, scope) || creditNeedsApprover(scope)))
+        denied("APPROVAL_NOT_REQUIRED", "This invoice needs no approval: finalize it")
+    const {invoiceId, invoiceTotal, currencyUomId} = record
+    approvalNotices("clearNotices", {invoiceId})
+    return approvalNotices("notify", {
+        // who may approve it, and may open a customer's invoice (InvoiceWorkflowLib.js)
+        permission: ["INVOICE_APPROVE", ["ACCOUNTING_VIEW", "ACCOUNTING_ADMIN", "RECEIVABLE_VIEW"]],
+        organizationPartyId,
+        invoiceId,
+        message: {invoiceId, organizationPartyId, amount: String(invoiceTotal ?? 0), currencyUomId}
+    })
 }
 function changeState(p) {
     const action = p.action || stateActions[p.statusId]
@@ -747,6 +777,7 @@ function changeState(p) {
         call("update#"+I,{invoiceId:record.invoiceId,statusId:"InvoiceFinalized",statusId_changeReason})
     books.change({invoiceId:record.invoiceId,organizationPartyId:scope.organizationPartyId,statusId:target,statusId_changeReason})
     if (action === "approve" || action === "finalize") requirePosting(scope)
+    if (scope.receivable && draftStatuses.includes(record.statusId)) approvalNotices("clearNotices", {invoiceId: record.invoiceId})
     if (action === "cancelWithPayments") endPayments(record.invoiceId, p.changeReason)
     // an approved bill's spending against its budget, after its posting: a purchase order's commitment becomes actual,
     // and a budget Stop refuses the approval unless an overrider gives budgetOverrideReason
@@ -1287,10 +1318,14 @@ const operations = {
     adjustmentChange,
     // whether an invoice is a draft with no posting that stands (get#InvoiceBasicInfo's invoiceEditable)
     editable: p => draftStatuses.includes(p.statusId) && !livePosting(p.invoiceId),
+    // why the invoice (a row the caller has read) is neither taken back to a draft nor cancelled now, "" where it may be: for
+    // a page that shows it by a right of its own (a project's billing) and offers the two moves
+    reopenRefusal: record => reopenRefusal(record)?.[1] || "",
     organization,
     permissions,
     check,
     recordChange,
+    requestApproval,
     changeState,
     approveBill,
     approveByPayer,
