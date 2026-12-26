@@ -357,9 +357,10 @@ feature(
             const joined = add("open", ["Hal", "Gus"], accept)
             add("open", ["Hal"], accept)
             const afterJoin = told("Hal")
+            // the one there is before the next list has its own
+            const [notice] = deliveries("Hal", "MdsrcSubscriptionNotice")
             add("other", ["Hal"], accept)
             add("bare", ["Hal"], accept)
-            const notice = deliveries("Hal", "MdsrcSubscriptionNotice").find(found => found.templateKey === prefix + "_WELCOME")
             const text = system(() => run(L + "build#MembershipNotice", {deliveryId: notice.messageDeliveryId}))
             leave("bare", "Hal")
             const afterBare = told("Hal")
@@ -381,13 +382,13 @@ feature(
             add("open", ["Ben"], accept)
             as(users.consent, END, {contactListId: list.open, partyId: id("Ben")})
             const detail = as(users.consent, L + "get#List", {contactListId: list.other})
-            return {joined, afterJoin, afterBare, afterAll, text, late, detail}
+            return {joined, afterJoin, notice, afterBare, afterAll, text, late, detail}
         },
         then(r) {
             r.joined.acceptedCount == 2
             r.afterJoin == "joined"
             r.afterBare == "joined,joined"
-            r.text.subject == "About List open" && !!r.text.body
+            r.notice.templateKey == prefix + "_WELCOME" && r.text.subject == "About List open" && !!r.text.body
             // two lists left at once, with one template
             r.afterAll == "joined,joined,left"
             r.late.suppress == "The membership changed since"
