@@ -898,11 +898,27 @@ feature("only a case workflow is chosen and changed, but a setting keeps the flo
         const again = move(caseWorkflowId).error
         const needs = current("mantle.request.support.CaseTransition", {caseWorkflowId}).map(row => row.manageRequired)
         const {error: noMove} = move(caseWorkflowId, {statusId: "ReqOnHold", toStatusId: "ReqWaitingCustomer"})
-        return {before, chosen, kept, again, needs, noMove, managedBy: one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}).managedBy}
+        // a move that a user of another language saves has the Default flow's name as it was typed
+        const nameOf = statusFlowId =>
+            one("moqui.basic.StatusFlowTransition", {statusFlowId, statusId: "ReqSubmitted", toStatusId: "ReqReviewed"}).transitionName
+        const inSpanish = body => {
+            ec.user.setLocale("es")
+            try {
+                return body()
+            } finally {
+                ec.user.setLocale("en_US")
+            }
+        }
+        inSpanish(() =>
+            ec.service.sync().name(S + "save#CaseWorkflow").parameters({caseWorkflowId, statusId: "ReqSubmitted", toStatusId: "ReqReviewed"}).call()
+        )
+        const names = [nameOf(caseWorkflowId), nameOf("Default"), inSpanish(() => nameOf("Default"))]
+        return {names, before, chosen, kept, again, needs, noMove, managedBy: one("moqui.basic.StatusFlow", {statusFlowId: caseWorkflowId}).managedBy}
     },
-    then({before, chosen, kept, again, needs, noMove, managedBy}) {
+    then({names, before, chosen, kept, again, needs, noMove, managedBy}) {
         chosen == ["WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN", "WORKFLOW_UNKNOWN"]
         kept == ["", prefix + "_OTHER_FLOW", "", before]
+        names[0] == names[1] && names[2] != names[1]
         again == ""
         needs == ["Y"]
         managedBy == "mr-mantle"

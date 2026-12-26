@@ -1021,7 +1021,8 @@ function syncFlow(workflowId) {
             statusFlowId: workflowId,
             statusId,
             toStatusId,
-            transitionName: base?.transitionName || null
+            // as it was typed: a script's read gives it in the user's language
+            transitionName: base?.getOriginalDbValue("transitionName") || null
         })
     }
 }
