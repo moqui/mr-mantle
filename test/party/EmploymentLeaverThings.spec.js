@@ -131,9 +131,17 @@ feature(
             const date = nowMs() + 5 * day
             const who = leaver("Things", date, "Y")
             const [team, room] = [calendar(who, "Team"), calendar(who, "Room")]
+            // anyone with its link reads it
+            call("create#mantle.work.calendar.CalendarShare", {
+                calendarId: team,
+                permissionEnumId: "CalpFreeBusy",
+                publishToken: ec.user.randomString(40),
+                fromDate: ec.user.nowTimestamp
+            })
             const {operationId} = endAccess(who.changeId, state.hr.username)
             const out = {operationId, recorded: things(operationId), hr: hrText(operationId), told: toldOf(operationId)}
             out.before = handOn(operationId, "Team").applied
+            out.said = thing(operationId, "Team").reason
             out.repeated =
                 as(state.hr.username, S + "request#AccessEnd", {employmentChangeId: who.changeId}).operationId === operationId
             const late = calendar(who, "Late")
@@ -146,6 +154,7 @@ feature(
             ec.user.setEffectiveTime(date + 2 * day)
             try {
                 out.after = handOn(operationId, "Room").applied && handOn(operationId, "Late").applied
+                out.saidOfRoom = thing(operationId, "Room").reason
             } finally {
                 ec.user.setEffectiveTime(null)
             }
@@ -160,11 +169,14 @@ feature(
             out.hr === waits
             out.told.length === 1
             out.before && out.repeated
+            // whoever hands it on reads that the link ended
+            out.said.endsWith("Provision's. The link by which anyone could read it ended. The new owner can make a new one.")
             out.onDate === "Late:Waiting,Room:Waiting,Team:Done,pause:Done"
             out.account === "Y"
             out.paused === "Paused by " + state.operator.username
             out.toldAgain === 1
             out.after && out.owners
+            out.saidOfRoom.endsWith("Provision's")
             out.hrAfter === ""
             out.status === "UlopCompleted"
         }

@@ -505,8 +505,9 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A separation lists what the person owns as steps of its operation that wait for a new owner, as a disable does, once the app
   names its lookup in `mantle@leaver-resources-service` (BOSS does; empty, nothing is listed). A separation of the last 90 days
   recorded before the upgrade is looked up by the next run of the daily job `apply_EmploymentDueAssignments`, and its
-  operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the person pause then too, once
-  their access is ended.
+  operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
+  person pause then too, once their access is ended.
+- A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a

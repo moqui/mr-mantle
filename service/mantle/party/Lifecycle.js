@@ -995,7 +995,11 @@ function retryLifecycleStep(p) {
                     reason: reasonText
                 })
                 outcome = out.transferred
-                    ? {statusId: "UlstDone", reasonCode: null, reason: "Now " + userName(toUserId) + "'s"}
+                    ? {
+                          statusId: "UlstDone",
+                          reasonCode: null,
+                          reason: ["Now " + userName(toUserId) + "'s", text(out.note)].filter(Boolean).join(". ").slice(0, 1000)
+                      }
                     : {statusId: "UlstFailed", reasonCode: "NOT_TRANSFERRED", reason: "The owner did not move it"}
             } catch (error) {
                 ec.logger.error(
