@@ -1,10 +1,11 @@
 // What a person who leaves by a separation owns that others rely on (mantle.party.IdentityServices.read#LeaverResources, the owner's
 // decision of 2026-12-26): each thing one waiting step of the access end, which an identity operator hands on before or after the
 // date, also once the account is closed; looked up again on the date; a separation changed, withdrawn, recorded late or followed by a
-// rehire; what stays with a person who works for another organization; a disable before or after it, with no thing in two places; an
-// owner that could not be asked; and what HR and an operator without the owner's permission read. The owner asked is a stand-in for
-// the app's (test/service/mantle/leavertest), over real calendars. Standalone, with UserProvisioning's people
-// (EmploymentAccessFixtures). Run: ./moq test mr-mantle --spec EmploymentLeaverThings
+// rehire; a fixed term extended after it ended, with the account restored or closed still; what stays with a person who works for
+// another organization; a disable before or after it, with no thing in two places; an owner that could not be asked; and what HR and an
+// operator without the owner's permission read. The owner asked is a stand-in for the app's (test/service/mantle/leavertest), over real
+// calendars. Standalone, with UserProvisioning's people (EmploymentAccessFixtures).
+// Run: ./moq test mr-mantle --spec EmploymentLeaverThings
 const prefix = "ELTH_SPEC"
 const {
     S,
@@ -348,6 +349,39 @@ feature(
             out.corrected.startsWith("Attention|Corrected plans:Waiting") && out.corrected.endsWith("|1")
             out.extended.startsWith("Withdrawn|Extended plans:Skipped")
             out.newEnd.startsWith("Extended plans:Waiting")
+        }
+    }
+)
+
+feature(
+    "an account restored for a term that was extended after its end closes at the new end, and what the person owns is listed then",
+    {
+        when() {
+            const who = fixedTerm("Restored", nowMs() - day)
+            calendar(who, "Restored plans")
+            runDueJob([who])
+            endAccount(operationOf(who))
+            const newEnd = nowMs() + 5 * day
+            setTerm(who, newEnd)
+            runDueJob([who])
+            as(state.operator.username, S + "start#Lifecycle", {userId: who.userId, kind: "restore", reason: "Works on"})
+            const disabled = () => one("moqui.security.UserAccount", {userId: who.userId}).disabled
+            const out = {restored: disabled()}
+            runDueJob([who])
+            const next = rows("mantle.party.UserLifecycleOperation", {userId: who.userId, statusId: "UlopScheduled"})
+            out.ahead = next.map(row => things(row.userLifecycleOperationId)).join("|")
+            out.told = next.map(row => toldOf(row.userLifecycleOperationId).length).join()
+            runDueJob([who], newEnd)
+            out.closed = disabled()
+            out.onDate = things(next[0]?.userLifecycleOperationId)
+            return out
+        },
+        then(out) {
+            out.restored === "N"
+            // the new end is set and told of as any other
+            out.ahead === "" && out.told === "1"
+            out.closed === "Y"
+            out.onDate.startsWith("Restored plans:Waiting")
         }
     }
 )

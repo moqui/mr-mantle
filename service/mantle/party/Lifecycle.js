@@ -1954,8 +1954,9 @@ function scheduleTermEnds(partyRelationshipIds = []) {
     return result
 }
 // The operations that close the person's accounts with the term, as fields, one for each that is open; none when the employment is
-// no fixed term, has them already or has nothing to close. One that this term closed before its end moved, and that is closed still,
-// has one too when things of the person waited then: they are listed again at the new end.
+// no fixed term, has them already or has nothing to close. One that this term closed before its end moved, and that is closed still on
+// its new end, has one too when things of the person waited then: they are listed again. Not before that day, as an operation made
+// ahead for a closed account has nothing to do, and one restored in the meantime would then stay open at the end.
 function termClosings(employment) {
     const {partyRelationshipId, fromPartyId: partyId, toPartyId: organizationPartyId} = employment
     const at = termEndOf(employment)
@@ -1972,7 +1973,9 @@ function termClosings(employment) {
     const set = termOperations(operation).map(row => row.userId)
     const accounts = rows(ACCOUNT, {partyId})
         .filter(account => !set.includes(account.userId))
-        .filter(account => (closedAt(account, null) ? waitedBefore(operation, account.userId) : !closedAt(account, at)))
+        .filter(account =>
+            closedAt(account, null) ? at <= nowMs() && waitedBefore(operation, account.userId) : !closedAt(account, at)
+        )
         .sort((a, b) => a.userId.localeCompare(b.userId))
     if (!accounts.length || staysOpen(operation)) return []
     return accounts.map(account => ({...operation, userId: account.userId, accountRevision: stamp(account)}))
