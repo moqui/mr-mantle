@@ -1034,7 +1034,7 @@ function confirmRegistration(p) {
 function percentInput(value) {
     if (blank(value)) return null
     const percent = Number(String(value).trim())
-    if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Math.round(percent * 100) !== percent * 100)
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Number(percent.toFixed(2)) !== percent)
         denied("VALUE_INVALID[refundPercent]", "The refund is a percentage from 0 to 100, at most two decimals")
     return percent
 }

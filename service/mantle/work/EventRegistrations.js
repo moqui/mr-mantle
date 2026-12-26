@@ -812,7 +812,7 @@ function storeRegistrationOffer(p) {
         if (blank(p.refundPercent)) values.refundPercent = null
         else {
             const percent = Number(String(p.refundPercent).trim())
-            if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Math.round(percent * 100) !== percent * 100)
+            if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Number(percent.toFixed(2)) !== percent)
                 denied("REFUND_INVALID", "The refund is a percentage from 0 to 100, at most two decimals")
             values.refundPercent = percent
         }
