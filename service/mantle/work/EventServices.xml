@@ -54,7 +54,8 @@ along with this software (see the LICENSE.md file). If not, see
             calendar it is in), partyStatusId and availabilityEnumId (the user's, else the first asked party's
             WorkEffortParty), bookingStatusId (of an asked facility or asset), recurring, recurringEventId (the series),
             instanceStart (the start of the instance it is, for a recurring event), startMillis and endMillis, freeBusyOnly,
-            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event), homeZone (the zone the
+            location, ownerPartyId and ownerName (the organizer; none of the three for a free/busy event, which for a person and
+            for a publish link has no type, status or answer either), homeZone (the zone the
             event's times are local to: its recurrence's, its room's, its calendar's, else its organizer's for a viewer in one of
             the organizer's internal organizations, else the organizer's organization's; none for a free/busy event).
 
@@ -432,8 +433,8 @@ along with this software (see the LICENSE.md file). If not, see
                         || viaOtherParty(member, workEffort, instance.seriesWorkEffortId || instance.workEffortId)
                 const partyRow = member.partyRows.find((row) => row.partyId === userPartyId) || member.partyRows[0] || null
                 const url = freeBusyOnly ? '' : calendarText.link(urlGString, workEffort)
-                // a Busy event tells a person its times alone, not its kind, its status or the party's answer
-                const timesOnly = freeBusyOnly && person
+                // a Busy event tells a person, and whoever has a publish link, its times alone, not its kind, its status or the party's answer
+                const timesOnly = freeBusyOnly && (person || !!publishToken)
                 eventList.push({id: instance.workEffortId, title: freeBusyOnly ? 'Busy' : calendarText.title(titleGString, workEffort),
                     start: instance.allDay ? instance.startDay : formatOf(instance.start),
                     end: instance.allDay ? instance.endDay : formatOf(instance.end), allDay: !!instance.allDay, url: url,

@@ -700,20 +700,24 @@ function getChecklistTask(p) {
                       {UlopCompleted: "Completed", UlopScheduled: "Scheduled", UlopAttention: "Needs attention"}[
                           operation.statusId
                       ] || operation.statusId,
-                  stepsText: steps
-                      .sort((a, b) => a.stepSeqId.localeCompare(b.stepSeqId))
-                      .map(
-                          step =>
-                              (step.title || step.stepKind) +
-                              ": " +
-                              (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
-                                  ? "waiting for an identity operator"
-                                  : step.statusId === "UlstFailed" &&
-                                      ["IDENTITY_PRIVILEGED", "IDENTITY_GLOBAL"].includes(step.reasonCode)
-                                    ? "waiting for an operator who may act on the account"
-                                    : (stepNames[step.statusId] || step.statusId).toLowerCase())
+                  // things of the leaver's by their kind alone, each kind once
+                  stepsText: Array.from(
+                      new Set(
+                          steps
+                              .sort((a, b) => Number(a.stepSeqId) - Number(b.stepSeqId))
+                              .map(
+                                  step =>
+                                      (step.title || step.stepKind) +
+                                      ": " +
+                                      (step.statusId === "UlstWaiting" && step.reasonCode === "OPERATOR_REQUIRED"
+                                          ? "waiting for an identity operator"
+                                          : step.statusId === "UlstFailed" &&
+                                              ["IDENTITY_PRIVILEGED", "IDENTITY_GLOBAL"].includes(step.reasonCode)
+                                            ? "waiting for an operator who may act on the account"
+                                            : (stepNames[step.statusId] || step.statusId).toLowerCase())
+                              )
                       )
-                      .join("; ")
+                  ).join("; ")
               }
             : {
                   operationId: null,

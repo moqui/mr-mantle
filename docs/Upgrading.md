@@ -535,6 +535,12 @@ Rules that change what some people can do from the day of the upgrade. No data h
 - A separation tells whoever may act on the leaver's account, the members of `ADMIN` too when it is an administrator's or the
   organization has no identity operator. An operator who may not act on that account is no longer told. The HR officer reads
   beside the separation that access is still open and whom it waits for.
+- A separation lists what the person owns as steps of its operation that wait for a new owner, as a disable does, once the app
+  names its lookup in `mantle@leaver-resources-service` (BOSS does; empty, nothing is listed). A separation of the last 90 days
+  recorded before the upgrade is looked up by the next run of the daily job `apply_EmploymentDueAssignments`, and its
+  operation goes back to Needs attention when something waits, which its operators are told. Schedules and alerts of the
+  person pause then too, once their access is ended.
+- A calendar handed to a new owner (`transfer#CalendarOwner`) loses its publish link. The new owner makes a new one.
 - An approval of a merge request names the commit its reviewer read: `expectedHeadCommitId` of the code and Smithy services,
   `commit_id` of Smithy's Forgejo API (422 without it).
 - Tools › Data › Load, an entity sync, the generic REST, the entity tools and an ETL no longer write the tables that carry a
@@ -1377,3 +1383,10 @@ and tax records and their file (`PayrollDocumentServices`) are refused without `
 The People and Payroll pages, an own payslip and a payroll run are as before. A report, a data document or an integration of your own
 that reads pay needs a user with `PAYROLL_VIEW`. On a database made before, with the server stopped, load
 `data/15-seed-initial/OrganizationFilters.xml` (Organization filters, above); until then these are found as before.
+
+## A held message is decided by who may work in its queue (December 2026)
+
+`review#HeldRequest` asks for the queue, as every change of a case does: what is held for review in a restricted queue is accepted or
+dismissed by its team alone. A service manager or an administrator who is not on the team no longer has Accept and Dismiss for it in
+BOSS's Channel routing, and sees there only that it waits and for which team. Look that each restricted queue has someone on its team who
+can sign in and holds `SUPPORT_CASE_EDIT`. `heldRequests` of `request/Channels.js` takes the ids of the queues, not of organizations.

@@ -26,6 +26,7 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.party.IdentityServices.retry#LifecycleStep"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.request#Provisioning"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.request#AccessEnd"/>
+    <link type="implements" artifact="service:mantle.party.IdentityServices.read#LeaverResources"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.request#FactorRecovery"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.approve#FactorRecovery"/>
     <link type="implements" artifact="service:mantle.party.IdentityServices.reveal#FactorRecoveryCode"/>
@@ -39,6 +40,8 @@ along with this software (see the LICENSE.md file). If not, see
     <step id="tj4xo"><text>Before access ends, show what will end: memberships, keys, open sessions.</text></step>
     <step id="ttui4"><text>End the access for the organization, or disable the account for good, at once or on a day
         to come.</text></step>
-    <step id="tw4ws"><text>Hand what the person looks after to someone else where that is asked.</text></step>
+    <step id="tw4ws"><text>When a separation is recorded, and again on its day, look up what the person looks after that
+        others rely on. Keep each thing waiting for a new owner, also once the account is closed. A person who works on
+        for another organization keeps what is not the employer's own; one who is hired again keeps everything.</text></step>
     <step id="tkkik"><text>If a step fails, keep it to be run again; the others are done.</text></step>
 </process-outline>

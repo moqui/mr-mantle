@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+This software is in the public domain under CC0 1.0 Universal plus a
+Grant of Patent License.
+
+To the extent possible under law, the author(s) have dedicated all
+copyright and related and neighboring rights to this software to the
+public domain worldwide. This software is distributed without any
+warranty.
+
+You should have received a copy of the CC0 Public Domain Dedication
+along with this software (see the LICENSE.md file). If not, see
+<http://creativecommons.org/publicdomain/zero/1.0/>.
+-->
+<!-- Test runs only (test/MoquiConf.xml): the owners that the EmploymentLeaverThings spec has asked in the app's place
+    (mantle@leaver-resources-service), and People's withdrawal of an access end, for a spec that makes the change itself. -->
+<services xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://moqui.org/xsd/mr-service-definition.xsd">
+    <service verb="find" noun="LeaverResources" authenticate="anonymous-all" allow-remote="false">
+        <description>The calendars of userId as steps, asked in the login of the first of askUserIds who may change their owner, and a
+            pause of them; nobody to ask leaves them unanswered.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script><![CDATA[
+            const access = ec.resource.script('component://mr-mantle/service/mantle/Access.js')
+            const lib = ec.resource.script('component://mr-mantle/service/mantle/ledger/EntityLib.js')
+            const requiredPermission = 'CALENDAR_OWNER_CHANGE'
+            const [askUserId] = access.heldBy(Array.from(askUserIds || []), [requiredPermission])
+            participantSteps = []
+            unansweredList = askUserId ? [] : [{participantKey: 'spec.calendars', title: 'Calendars'}]
+            if (!askUserId) return
+            const owned = lib.inLogin(askUserId, () => Array.from(ec.service.sync()
+                    .name('mantle.work.CalendarServices.find#OwnedCalendars').parameters({userId}).call().resourceList || []), () => [])
+            answeredList = [{participantKey: 'spec.calendars', resourceIdList: owned.map(row => row.resourceId)}]
+            const step = {providerKey: 'spec.calendars', ownerApp: 'Spec', requiredPermission}
+            if (owned.length) participantSteps.push({...step, title: 'Calendars paused', action: 'pause',
+                actionService: 'mantle.leavertest.LeaverTestServices.pause#Calendars'})
+            for (const {resourceId, resourceName, organizationPartyId} of owned.filter(row => row.transferable))
+                participantSteps.push({...step, title: 'Calendars', action: 'transfer', resourceKind: 'calendar', resourceId, resourceName,
+                    actionService: 'mantle.work.CalendarServices.transfer#CalendarOwner', resourceParameter: 'calendarId', organizationPartyId})
+        ]]></script></actions>
+    </service>
+    <service verb="find" noun="Unanswered" authenticate="anonymous-all" allow-remote="false">
+        <description>An owner that cannot be asked now.</description>
+        <implements service="mantle.party.IdentityServices.define#LeaverResources"/>
+        <actions><script><![CDATA[
+            participantSteps = []
+            unansweredList = [{participantKey: 'spec.calendars', title: 'Calendars'}]
+        ]]></script></actions>
+    </service>
+    <service verb="pause" noun="Calendars" allow-remote="false">
+        <description>Nothing of a calendar runs: what the pause says of who asked is kept as the description of those userId's person owns.</description>
+        <implements service="org.moqui.admin.IdentityServices.define#OwnedResourcePause"/>
+        <actions><script><![CDATA[
+            if (!ec.user.hasPermission('CALENDAR_OWNER_CHANGE')) { ec.message.addError('CALENDAR_OWNER_CHANGE is required'); return }
+            const partyId = ec.entity.find('moqui.security.UserAccount').condition('userId', userId).disableAuthz().one()?.partyId
+            pausedCount = ec.entity.find('mantle.work.calendar.Calendar').condition('ownerPartyId', partyId).disableAuthz()
+                    .updateAll({description: `Paused by ${ec.user.username}`})
+        ]]></script></actions>
+    </service>
+    <service verb="withdraw" noun="AccessEnd" allow-remote="false">
+        <description>The access end of a withdrawn separation, as People's withdraw#EmploymentChange has it withdrawn.</description>
+        <in-parameters>
+            <parameter name="employmentChangeId" required="true"/>
+            <parameter name="reason"/>
+        </in-parameters>
+        <actions><script>ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').withdrawAccessEnd(employmentChangeId, reason)</script></actions>
+    </service>
+</services>

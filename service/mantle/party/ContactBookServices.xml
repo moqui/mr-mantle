@@ -250,9 +250,9 @@ along with this software (see the LICENSE.md file). If not, see
         contacts; design-drawers-commons §21). -->
     <service verb="find" noun="OwnedContactBooks" allow-remote="false">
         <description>The shared contact books userId alone manages (a direct CbpManage share and no other current manage share),
-            each {resourceId (the contactBookId), resourceName, resourceKind contactBook, transferable, note (its member count)};
-            names only, never contacts. The caller's own, or another user's with CONTACT_BOOK_OWNER_CHANGE; a book of an
-            organization such an operator does not work for is listed without its name, not transferable.</description>
+            each {resourceId (the contactBookId), resourceName, resourceKind contactBook, transferable, note (its member count),
+            organizationPartyId (the organization that owns it)}; names only, never contacts. The caller's own, or another
+            user's with CONTACT_BOOK_OWNER_CHANGE; a book of an organization such an operator does not work for is listed without its name, not transferable.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <actions><script><![CDATA[
             resourceList = []
@@ -271,12 +271,13 @@ along with this software (see the LICENSE.md file). If not, see
                 if (others.length) continue
                 if (userId !== ec.user.userId && book.organizationPartyId && !handsOver('CONTACT_BOOK_OWNER_CHANGE', book.organizationPartyId)) {
                     resourceList.push({resourceId: book.contactBookId, resourceName: 'Contact book of another organization',
-                        resourceKind: 'contactBook', transferable: false, note: 'Handed over by an operator of its organization'})
+                        resourceKind: 'contactBook', transferable: false, note: 'Handed over by an operator of its organization',
+                        organizationPartyId: book.organizationPartyId})
                     continue
                 }
                 const members = ec.entity.find('mantle.party.contact.ContactBookParty').condition('contactBookId', book.contactBookId).disableAuthz().count()
                 resourceList.push({resourceId: book.contactBookId, resourceName: book.contactBookName || book.contactBookId,
-                    resourceKind: 'contactBook', transferable: true, note: members + ' contact(s)'})
+                    resourceKind: 'contactBook', transferable: true, note: members + ' contact(s)', organizationPartyId: book.organizationPartyId ?? null})
             }
         ]]></script></actions>
     </service>

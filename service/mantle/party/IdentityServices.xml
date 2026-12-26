@@ -708,7 +708,8 @@ along with this software (see the LICENSE.md file). If not, see
             (waitsForUserIds), and People shows the HR editor. A person with no account has nothing to end (NO_ACCOUNT, nothing
             recorded). Refuses a change that
             is not an applied separation the caller may request for (its requester, the one whose decision applied it, an HR
-            editor of the employer, an identity operator of it; RECORD_UNAVAILABLE).</description>
+            editor of the employer, an identity operator of it; RECORD_UNAVAILABLE). What the person owns is looked up by the
+            system once this is committed (read#LeaverResources).</description>
         <in-parameters>
             <parameter name="employmentChangeId" required="true"/>
             <parameter name="operationKey"/>
@@ -723,6 +724,46 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="retried" type="Boolean"/>
         </out-parameters>
         <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').execute('requestAccessEnd', context))</script></actions>
+    </service>
+    <!-- hemp: mr-mantle:process/GiveAccess -->
+    <service verb="read" noun="LeaverResources" authenticate="anonymous-all" allow-remote="false">
+        <description>What the person of a separation, or of a fixed term whose date has come, owns that others rely on, looked up
+            by the system (refused for a user: SYSTEM_ONLY) through the app's service (mantle@leaver-resources-service, define#LeaverResources; none set
+            looks up nothing) and kept as steps of the operation: a waiting step for each thing, which an identity operator hands on
+            with retry#LifecycleStep before or after the date, also once the account is closed, and a pause for each owner of
+            what runs for the person, once their access is ended. Called as the separation is recorded or another one of the
+            person's is recorded or withdrawn, and by People's daily job on the date and while something waits
+            (PeopleServices.apply#DueAssignments); a repeat adds nothing twice, nor what waits in another operation of the person's, and skips what is no longer
+            theirs. A person who works on for another internal organization keeps all but the employer's own things; one the
+            employer has back keeps everything. An owner that could not be asked is a failed step, tried again, and told when it
+            fails once the date has come. The identity operators are told of what waits; People shows the HR editor its kinds
+            alone.</description>
+        <in-parameters>
+            <parameter name="operationId" required="true"/>
+            <parameter name="atRecording" type="Boolean" default="false"><description>The operation has just been made: who was
+                told then that the access waits for them is not told of the things too</description></parameter>
+        </in-parameters>
+        <out-parameters><parameter name="addedCount" type="Integer"/></out-parameters>
+        <actions><script>ec.context.putAll(ec.resource.script('component://mr-mantle/service/mantle/party/Lifecycle.js').execute('readLeaverResources', context))</script></actions>
+    </service>
+    <service verb="define" noun="LeaverResources" type="interface">
+        <description>The app's service that asks the owners it has registered what userId owns, for read#LeaverResources, which
+            calls it as the system: each owner in the login of the first of askUserIds who holds the owner's permission and gets
+            an answer. participantSteps as start#Lifecycle takes them, a pause only for an owner with something of the person's,
+            each with requiredPermission (who lacks it reads no name) and, where the owner names it, organizationPartyId, the
+            organization the thing belongs to. One that only the owner's staff may move (movedByStaff of the lookup) is a step too.
+            answeredList, each {participantKey, resourceIdList}: every thing an owner named, with a step or without; a waiting thing
+            that its owner names no more is no longer the person's. unansweredList, each {participantKey, title} that could not be
+            asked.</description>
+        <in-parameters>
+            <parameter name="userId" required="true"/>
+            <parameter name="askUserIds" type="List"/>
+        </in-parameters>
+        <out-parameters>
+            <parameter name="participantSteps" type="List"/>
+            <parameter name="answeredList" type="List"/>
+            <parameter name="unansweredList" type="List"/>
+        </out-parameters>
     </service>
 
     <!-- Internal organizations (impl-admin P7; design-admin §7 Organizations and OrganizationDetail): the OrgInternal parties in the
