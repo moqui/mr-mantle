@@ -1152,7 +1152,8 @@ along with this software (see the LICENSE.md file). If not, see
     <entity entity-name="WorkFlow" package="mantle.work.effort" use="configuration" cache="true">
         <description>A status flow that is the projects' own: made and changed in Projects' settings and chosen by a project. Its
             moves are for work items, so a move that only such flows have is no move of other work (a run, a work order, a
-            shipment, a project itself).</description>
+            shipment, a project itself). The same holds for a flow that no component keeps (StatusFlow.managedBy), but for
+            work that names it.</description>
         <field name="statusFlowId" type="id" is-pk="true"/>
         <field name="thruDate" type="date-time" enable-audit-log="true"><description>When the flow ended: no project takes it
             from then, and those that have it keep it.</description></field>

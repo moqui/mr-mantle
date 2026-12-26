@@ -16,7 +16,8 @@ write of the entity took a move that any flow had, so an item of the Development
   leads to, where it answered none; `update#Task` and `set#TaskStatus` make each of them.
 - An integration that sends a status an item may not go to gets a 400. Move the item step by step, or give the project a flow with the move.
 - A flow with a `WorkFlow` row is the projects' own (WorkEffortDevelopment is). Other work (a project itself, a run, a work order) does not make a
-  move that only such flows have, unless its record names the flow. Other flows of your own open their moves to it as before.
+  move that only such flows have, unless its record names the flow. A flow of a component of yours opens its moves to it as before once its
+  `StatusFlow` row has the component's name in `managedBy`; one with none is the instance's own, and opens them only to work that names it.
 - A move with rows in `WorkFlowMoveRole` is made by a holder of one of the roles on the project or the item, by the project's managers and by an
   administrator of Projects. The commit keyword and merge requests have the rights of who pushed, merged or opened.
 - A word in a commit (`Fixes PROJ-12`) completes an item only for who pushed it and may change the item: a member of one project

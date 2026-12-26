@@ -9,8 +9,9 @@
 // or has rules of fields, only a manager gives it another flow, but for an item still at the start of both (flowRefusal); and only a manager makes
 // someone the reporter or the owner of an item whose flow keeps a move for that role or leaves it out of a rule (roleRefusal).
 //
-// A flow holds for work items alone. The framework lets other work (a project, a run, a work order) make a move that any flow has;
-// one that only the projects' own flows have (WorkFlow) is no move of it, but for a record that names the flow.
+// A flow holds for work items alone. The framework lets other work (a project, a run, a work order) make a move that any flow has.
+// Here it makes one that a component's flow has (StatusFlow.managedBy): the projects' own flows (WorkFlow) and the instance's own, such
+// as a copy made in Tools, open their moves only to a record that names the flow.
 //
 // What decides is read past the user's filters: a rule holds though its user sees neither the project nor the flow. Not inert: who
 // the user is counts at each call.
@@ -70,6 +71,9 @@ function strandedCount(projectId) {
     ).filter(row => !has(row.purposeEnumId, row.statusId)).length
 }
 const isWorkFlow = statusFlowId => cached("mantle.work.effort.WorkFlow", {statusFlowId}).length > 0
+// whether a flow's moves are open to all other work: a component keeps it, and it is not the projects' own
+const isShared = statusFlowId =>
+    !!find("moqui.basic.StatusFlow", {statusFlowId}).useCache(true).one()?.managedBy && !isWorkFlow(statusFlowId)
 const movesOf = statusFlowId =>
     cached(MOVE, {statusFlowId}).filter(
         move => statusItem(move.statusId)?.statusTypeId === "WorkEffort" && statusItem(move.toStatusId)?.statusTypeId === "WorkEffort"
@@ -307,18 +311,18 @@ function asked(workEffortId, toStatusId, body) {
         ec.context.sharedMap[ASKED] = before
     }
 }
-// Whether other work goes from a status to another: by a move of a flow that is not the projects' own, or of the one the record
-// names, whose permission, if it has one, the user holds. A project names the flow of its items, not its own. From a status that
-// only the projects' own flows have it goes by any move, so work that came into one can leave it.
+// Whether other work goes from a status to another: by a move of a flow that a component keeps and that is not the projects' own, or
+// of the one the record names, whose permission, if it has one, the user holds. A project names the flow of its items, not its own.
+// From a status that no such flow leaves it goes by any move, so work that came into one can leave it.
 function otherWorkMoves(row, toStatusId) {
     const named = row.workEffortTypeEnumId === "WetProject" ? null : row.statusFlowId
     const moves = cached(MOVE, {statusId: row.statusId, toStatusId})
     return (
         !moves.length ||
-        !cached(MOVE, {statusId: row.statusId}).some(({statusFlowId}) => !isWorkFlow(statusFlowId)) ||
+        !cached(MOVE, {statusId: row.statusId}).some(({statusFlowId}) => isShared(statusFlowId)) ||
         moves.some(
             ({statusFlowId, userPermissionId}) =>
-                (statusFlowId === named || !isWorkFlow(statusFlowId)) && (!userPermissionId || ec.user.hasPermission(userPermissionId))
+                (statusFlowId === named || isShared(statusFlowId)) && (!userPermissionId || ec.user.hasPermission(userPermissionId))
         )
     )
 }
