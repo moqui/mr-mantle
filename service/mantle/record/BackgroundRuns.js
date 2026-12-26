@@ -97,10 +97,8 @@ const kinds = {
         check: p => script("work/EventRegistrationsCalledOff.js").execute("checkCancel", p),
         told: out => ({
             message: [
-                expand("${cancelled} registrations cancelled, ${refunds} refunds handed to Accounting", {
-                    cancelled: out.cancelledCount,
-                    refunds: out.refundCount
-                }),
+                expand("${cancelled} registrations cancelled", {cancelled: out.cancelledCount}),
+                out.refundCount ? expand("${refunds} refunds handed to Accounting", {refunds: out.refundCount}) : null,
                 out.restored
                     ? expand("The event was restored meanwhile: ${left} registrations are left as they are", {
                           left: out.leftCount

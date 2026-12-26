@@ -81,7 +81,8 @@ function findCalledOff(p) {
                 certain: certain.includes(kind),
                 kindText: L(kindTexts[kind]),
                 offerTitle: offer.publicTitle || "",
-                occurrenceText: setup().zoneText(ms(offer.occurrenceStart), setup().zoneOf(workEffort, offer)),
+                // as the list of the registrations and Marketing's Home say it
+                occurrenceText: lib.dateText(offer.occurrenceStart),
                 openCount: open.length,
                 cancelledCount: ended.length,
                 refundedCount: refunds("ErfRefunded"),
