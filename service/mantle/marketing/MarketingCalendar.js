@@ -13,8 +13,9 @@
 //   kind of mantle.work.CalendarDavServices, define#ProjectionOwner): admitted for a holder of MARKETING_VIEW; the same items as
 //   ICalendar event maps, read only (the kind refuses a device write).
 // - get#TodayItems: Marketing's part of the user's Today: the sends due today or sending (a reader of sends), the approvals awaiting
-//   a decision (an approver), the sends with a failed or uncertain delivery (a dispatcher) and the offers with registrations waiting
-//   for the organizer (an events manager), each with its place as a route key; one source that fails is named, the rest answered.
+//   a decision (an approver), the sends with a failed or uncertain delivery (a dispatcher), the offers with registrations waiting
+//   for the organizer and the cancelled events with open registrations (an events manager), each with its place as a route key; one
+//   source that fails is named, the rest answered.
 //
 // No recipient, address, token or attendee is part of an item: titles name a campaign, a send, an automation, a page or an event.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
@@ -52,6 +53,9 @@ const dayOf = millis => ec.l10n.format(new Date(millis), dayPattern)
 const wallOf = millis => ec.l10n.format(new Date(millis), "yyyy-MM-dd HH:mm")
 const startOfDay = day => ms(ec.l10n.parseTimestamp(day + " 00:00:00.000", "yyyy-MM-dd HH:mm:ss.SSS"))
 const addDays = (day, days) => new Date(Date.parse(day + "T12:00:00Z") + days * DAY).toISOString().substring(0, 10)
+
+const calledOffRegistrations = organizationPartyIds =>
+    ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js").waiting(organizationPartyIds)
 
 // The caller's scope for a read of the schedule: a Marketing reader, an organization of their scope or each of them.
 function reader(p) {
@@ -636,7 +640,10 @@ const todaySources = [
                     .list()
             )
             const items = []
+            const calledOff = new Set(calledOffRegistrations(organizationPartyIds).map(found => found.eventRegistrationOfferId))
             for (const offer of offers) {
+                // a cancelled event's are the next source's
+                if (calledOff.has(offer.eventRegistrationOfferId)) continue
                 const waiting = find("mantle.work.registration.EventRegistration", {
                     eventRegistrationOfferId: offer.eventRegistrationOfferId
                 })
@@ -663,6 +670,33 @@ const todaySources = [
             }
             return items
         }
+    },
+    // the cancelled events, and cancelled dates of recurring ones, whose registrations are still open: a count each
+    {
+        key: "calledOff",
+        title: "Registrations of cancelled events",
+        admits: caps => !!caps.eventManage,
+        run: organizationPartyIds =>
+            calledOffRegistrations(organizationPartyIds)
+                .slice(0, 20)
+                .map(found => ({
+                    kind: "marketingRegistration",
+                    title:
+                        found.kindText +
+                        ": " +
+                        found.openCount +
+                        " " +
+                        L(found.openCount === 1 ? "registration still open" : "registrations still open") +
+                        " · " +
+                        found.title,
+                    dueDate: ec.user.nowTimestamp,
+                    recordKind: "event",
+                    recordId: found.workEffortId,
+                    recordParameter: "workEffortId",
+                    recordEntity: null,
+                    recordName: null,
+                    route: routes.registrations
+                }))
     }
 ]
 function today(p) {

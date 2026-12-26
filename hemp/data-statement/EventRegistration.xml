@@ -47,6 +47,12 @@ along with this software (see the LICENSE.md file). If not, see
         <link type="designs" ref="story/HoldEvents#aj3ox"/>
         <link type="implements" artifact="entity:mantle.work.registration.EventRegistration"/>
     </statement>
+    <statement id="dc7ev">
+        <text>Registration that was cancelled because its event was says so, and stays cancelled if the event takes
+            place again.</text>
+        <link type="designs" ref="story/HoldEvents#asp3s"/>
+        <link type="implements" artifact="field:mantle.work.registration.EventRegistration.eventCancelled"/>
+    </statement>
     <statement id="dxqgj">
         <text>Registration names the version of the terms that was accepted.</text>
         <link type="designs" ref="story/HoldEvents#aj3ox"/>

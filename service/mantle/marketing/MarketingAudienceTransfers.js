@@ -23,10 +23,14 @@
 //   together) and its outcome recorded, so a restart applies only the rows not yet applied and a retry only the failed ones. The
 //   request is decided when applied: a withdrawal after the preview is refused WITHDRAWN, a suppression stays. A row that fails is
 //   logged by name and the rest go on.
+// - A list whose people confirm themselves takes no acceptance from an import, previewed or applied (CONFIRMATION_REQUIRED): each person is
+//   asked by the list's confirmation message, sent by the ledger's job and never in the import's run (SubscriptionMessages.js). The row says
+//   ASKED, or why its person was not.
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const suppressions = ec.resource.script("component://mr-mantle/service/mantle/party/MessageSuppressions.js")
 const audiences = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAudiences.js")
+const messages = () => ec.resource.script("component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js")
 const {find, one, rows, denied, call} = lib
 const audience = audiences.audience
 
@@ -92,6 +96,7 @@ const reasonTexts = {
     MISSING_DESTINATION: "No address of the list's channel",
     RECORD_UNAVAILABLE: "The contact is not available",
     ALREADY_PENDING: "Already pending confirmation",
+    CONFIRMATION_REQUIRED: "Each person confirms for this list: staff accept nobody",
     FAILED: "Failed: retry it"
 }
 
@@ -390,6 +395,7 @@ function previewAudienceImport(p) {
         if (!text(fileText)) denied("FILE_REQUIRED", "Choose a file of contacts")
     }
     audience.requireOpen(list)
+    if (accept) audience.requireStaffAccept(list, audience.currentPolicy(list.contactListId))
     if (fileText.length > maxBytes) denied("FILE_TOO_LARGE", "A file of at most 1 MiB")
     // the evidence (a list supplies none)
     const sourceEnumId = audience.sourceOf(p.sourceEnumId, "PcsImport")
@@ -610,7 +616,9 @@ function applyAudienceImportRow(p) {
     const request = Array.from(
         find(REQUEST, {contactListId: list.contactListId, partyId, sourceRecordId}).orderBy("-requestedDate").limit(1).list()
     )[0]
-    return done(filed.outcome, filed.reasonCode, {partyId, subscriptionRequestId: request?.subscriptionRequestId || null})
+    // a row whose person waits says whether they were asked
+    const said = filed.askCode && filed.askCode !== "ASK_STANDING" ? filed.askCode : filed.reasonCode
+    return done(filed.outcome, said, {partyId, subscriptionRequestId: request?.subscriptionRequestId || null})
 }
 // What refuses it at once, and whether there is nothing to apply; the import locked for the transaction that begins it
 function checkAudienceImport(p, lock = false) {
@@ -623,7 +631,10 @@ function checkAudienceImport(p, lock = false) {
     if (row.statusId === "AisExpired" || (row.statusId === "AisStaged" && expired(row)))
         denied("IMPORT_EXPIRED", "The import expired; import the file again")
     if (["AisComplete", "AisPartial"].includes(row.statusId) && !yes(p.retryFailed)) return {row, nothing: true}
-    audience.requireOpen(audience.listOfScope(userScope, row.contactListId))
+    const list = audience.listOfScope(userScope, row.contactListId)
+    audience.requireOpen(list)
+    // one previewed with acceptance before the list had each person confirm
+    if (row.acceptEvidence === "Y") audience.requireStaffAccept(list, audience.currentPolicy(list.contactListId))
     return {row}
 }
 function applyAudienceImport(p) {
@@ -727,7 +738,13 @@ function summaryOf(row) {
         invalidCount: counts.invalid,
         skippedCount: counts.skipped,
         failedCount: counts.failed,
-        stagedCount: counts.staged
+        stagedCount: counts.staged,
+        // the rows whose people wait, by whether they were asked to confirm
+        ...audience.askSummary(
+            rows(ITEM, {audienceImportId: row.audienceImportId}).map(item => ({
+                askCode: /^ASK/.test(item.reasonCode || "") ? item.reasonCode : null
+            }))
+        )
     }
 }
 
@@ -796,7 +813,7 @@ function itemRow(item, names) {
         outcomeText: outcomeTexts[item.outcomeCode] || item.outcomeCode,
         outcomeColor: outcomeColors[item.outcomeCode] || "grey-7",
         reasonCode: reason,
-        reasonText: reason ? reasonTexts[reason] || reason : "",
+        reasonText: reason ? reasonTexts[reason] || messages().askLine(reason) || reason : "",
         attemptCount: Number(item.attemptCount || 0)
     }
 }
@@ -821,6 +838,7 @@ function getAudienceImport(p) {
         if (item.exclusionCode && ["add", "match"].includes(item.proposedActionCode)) proposed.noted++
     }
     const importer = !!(caps.audienceEdit && caps.audienceImport)
+    const asking = list ? messages().askState(list, audience.currentPolicy(list.contactListId)) : null
     const open = list && !audience.archived(list)
     const accepting = row.acceptEvidence === "Y"
     const errorCount = counts.refused + counts.invalid + counts.failed
@@ -829,6 +847,7 @@ function getAudienceImport(p) {
     for (const [key, field] of Object.entries(columnFields))
         fieldColumns[key] = Object.keys(stored.columnMapping || {}).find(name => stored.columnMapping[name] === field) || ""
     return Object.assign(paged, {
+        asking,
         audienceImport: importRow(row, list),
         counts,
         proposed,
@@ -842,9 +861,9 @@ function getAudienceImport(p) {
                 open &&
                 (row.statusId === "AisStaged" || row.statusId === "AisApplying") &&
                 !expired(row) &&
-                (!accepting || !!caps.consentEdit),
+                (!accepting || (!!caps.consentEdit && !asking?.required)),
             canRetry: importer && open && row.statusId === "AisPartial" && counts.failed > 0 && !!row.fileLocation,
-            canAccept: !!caps.consentEdit,
+            canAccept: !!caps.consentEdit && !asking?.required,
             canDownloadErrors: importer && errorCount > 0 && !!row.fileLocation
         }
     })

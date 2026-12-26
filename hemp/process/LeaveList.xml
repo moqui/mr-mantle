@@ -25,10 +25,12 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.public.AccountHubServices.store#EmailPreferences"/>
     <link type="implements" artifact="service:mantle.public.AccountHubServices.apply#OneClickUnsubscribe"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.withdraw#Subscription"/>
+    <link type="implements" artifact="service:mantle.marketing.AudienceServices.queue#MembershipNotices"/>
     <link type="implements" artifact="service:mantle.party.MessageSmsServices.note#SmsKeyword"/>
     <link type="implements" artifact="service:mantle.party.ConsentServices.follow#SolicitationChoice"/>
     <link type="implements" artifact="eeca:component://mr-mantle/entity/SmsOptOut.eecas.xml#SmsStopWithdrawsConsent"/>
     <link type="implements" artifact="eeca:component://mr-mantle/entity/SolicitationConsent.eecas.xml#SolicitationChoiceConsent"/>
+    <link type="code" file="service/mantle/marketing/SubscriptionMessages.js"/>
     <trigger>A subscriber uses the link in a message, their mail program's unsubscribe button, their preferences, or
         answers a text message with STOP.</trigger>
     <step id="tiak6"><text>Know them by the link in the message; ask for no sign-in.</text></step>
@@ -38,7 +40,10 @@ along with this software (see the LICENSE.md file). If not, see
         are on, and withdraw the consent for the address.</text></step>
     <step id="tff0q"><text>On STOP, withdraw the consent for text messages of the organization that owns the number,
         and block the number for it.</text></step>
-    <step id="tc2hm"><text>Record each withdrawal as a fact of its own, with where it came from.</text></step>
+    <step id="tc2hm"><text>Record each withdrawal as a fact of its own, with where it came from, also when they leave
+        the list signed in or are taken off it.</text></step>
+    <step id="tq2lv"><text>Tell who left that they are unsubscribed, once, where the list has a message for it; the
+        unsubscribe never waits for that message.</text></step>
     <step id="tnd5i"><text>Take back a withdrawal by the same link for a day; after that, a new consent is
         needed.</text></step>
 </process-outline>

@@ -23,6 +23,8 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.marketing.MarketingPortalServices.request#Subscription"/>
     <link type="implements" artifact="service:mantle.marketing.MarketingPortalServices.verify#Subscription"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.request#Subscriptions"/>
+    <link type="implements" artifact="service:mantle.marketing.AudienceServices.ask#Subscription"/>
+    <link type="implements" artifact="service:mantle.marketing.AudienceServices.queue#MembershipNotices"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.preview#AudienceImport"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.apply#AudienceImport"/>
     <link type="implements" artifact="service:mantle.marketing.AudienceServices.merge#Lists"/>
@@ -30,17 +32,25 @@ along with this software (see the LICENSE.md file). If not, see
     <link type="implements" artifact="service:mantle.party.ConsentServices.store#PartyConsent"/>
     <link type="code" file="service/mantle/marketing/MarketingAudiences.js"/>
     <link type="code" file="service/mantle/marketing/MarketingPortal.js"/>
+    <link type="code" file="service/mantle/marketing/SubscriptionMessages.js"/>
     <trigger>Someone signs up on a public page, or a marketer adds, imports or merges members.</trigger>
     <step id="tnemw"><text>Offer on a public page only the lists whose policy says so, while they are
         open.</text></step>
     <step id="tjl6z"><text>Keep with each request what the person agreed to, when, and where that comes
         from.</text></step>
     <step id="t6i99"><text>Refuse evidence that is older than the person's last withdrawal.</text></step>
-    <step id="tj35a"><text>Send a link to confirm to who signed up for themselves, and wait for it; who was added by
-        a marketer waits until one who may do so accepts the evidence.</text></step>
+    <step id="tj35a"><text>Send a link to confirm to who signed up for themselves, and wait for it; to who was added
+        by a marketer too, where the list has each person confirm. Only where it does not, one who may do so accepts the
+        evidence for them.</text></step>
+    <step id="tq7ns"><text>Ask nobody whose address is suppressed or who left before, and tell the marketer who was
+        not asked and why. Who is not asked waits, and gets nothing.</text></step>
+    <step id="tq8mt"><text>Send the messages of many through the queue, with its limits, not one by one while the
+        marketer waits.</text></step>
     <step id="tn9vu"><text>Give the same answer on the public page whatever happened, so nobody learns whose address
         is known.</text></step>
     <step id="tz25e"><text>On the confirmation, make the person a member and record the consent.</text></step>
     <step id="tz0dt"><text>Take the rows of an import or a merge one by one, so that one that is refused does not
         stop the others.</text></step>
+    <step id="tq9nj"><text>Tell a new member that they are subscribed, once, where the list has a message for
+        it.</text></step>
 </process-outline>

@@ -832,6 +832,8 @@ along with this software (see the LICENSE.md file). If not, see
             to CLPT_UNSUBS_PENDING sends the verification email (send#UnsubscribeVerifyEmail: one that is not sent is
             logged and the unsubscribe stays pending). comments (a reason the visitor gave) go on
             the consent rows. Nothing changes when the party is already in the state asked for.
+            Who joins, or leaves after being a member, is told by the notice the list's policy names, if any, once the change has
+            committed (SubscriptionMessages.js tellLater); with notify false the caller tells them, of the row in contactListPartyId.
         </description>
         <in-parameters>
             <parameter name="contactListId" required="true"/>
@@ -844,10 +846,12 @@ along with this software (see the LICENSE.md file). If not, see
             <parameter name="confirmed" type="Boolean" default="false"/>
             <parameter name="verifyCode"/>
             <parameter name="baseUrl"><description>The site's root for the verification email's link</description></parameter>
+            <parameter name="notify" type="Boolean" default="true"/>
         </in-parameters>
         <out-parameters>
             <parameter name="statusId"/>
             <parameter name="previousStatusId"/>
+            <parameter name="contactListPartyId"/>
             <parameter name="changed" type="Boolean"/>
             <parameter name="consentRecorded" type="Boolean"/>
             <parameter name="verifyEmailSent" type="Boolean"/>
@@ -881,6 +885,13 @@ along with this software (see the LICENSE.md file). If not, see
             if (rows.length > 1) { ec.message.addError('Resolve overlapping memberships before changing status'); return }
             const latest = rows[0] || null
             previousStatusId = latest?.statusId ?? null
+            contactListPartyId = latest?.contactListPartyId ?? null
+            const policy = ec.entity.find('mantle.marketing.contact.ContactListPolicy').disableAuthz().condition('contactListId', contactListId)
+                    .condition(currentDate).one()
+            const tell = (kind, emailTemplateId) => {
+                if (notify !== false && emailTemplateId) ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js')
+                        .tellLater(kind, [{contactListPartyId, contactListId, partyId, contactMechId}])
+            }
             if (!contactMechId) contactMechId = latest?.preferredContactMechId || null
             // an address that is not the party's is left off the consent row
             if (contactMechId && ec.entity.find('mantle.party.contact.PartyContactMech').condition({partyId: partyId, contactMechId: contactMechId}).count() === 0) {
@@ -910,8 +921,8 @@ along with this software (see the LICENSE.md file). If not, see
                     statusId = 'CLPT_ACCEPTED'
                     changed = true
                 } else {
-                    ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
-                        partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', preferredContactMechId: contactMechId}).disableAuthz().call()
+                    contactListPartyId = ec.service.sync().name('create#mantle.marketing.contact.ContactListParty').parameters({contactListId: contactListId,
+                        partyId: partyId, fromDate: now, statusId: 'CLPT_ACCEPTED', preferredContactMechId: contactMechId}).disableAuthz().call()?.contactListPartyId
                     if (ec.message.hasError()) return
                     statusId = 'CLPT_ACCEPTED'
                     changed = true
@@ -929,6 +940,7 @@ along with this software (see the LICENSE.md file). If not, see
                         if (ec.message.hasError()) return
                     }
                 }
+                if (changed) tell('joined', policy?.noticeEmailTemplateId)
                 return
             }
 
@@ -938,8 +950,7 @@ along with this software (see the LICENSE.md file). If not, see
                 if (pendingRow == null) { ec.message.addError('The confirmation code does not match'); return }
                 isConfirmed = true
             }
-            const needsConfirm = !isConfirmed && ec.entity.find('mantle.marketing.contact.ContactListPolicy').disableAuthz().condition('contactListId', contactListId)
-                    .condition(currentDate).one()?.unsubscribeConfirmationRequired === 'Y'
+            const needsConfirm = !isConfirmed && policy?.unsubscribeConfirmationRequired === 'Y'
             const target = needsConfirm ? 'CLPT_UNSUBS_PENDING' : 'CLPT_UNSUBSCRIBED'
             // one new code for the rows going to pending, the one the verification email carries
             let newVerifyCode = null
@@ -968,6 +979,9 @@ along with this software (see the LICENSE.md file). If not, see
                 if (ec.message.hasError()) return
                 consentRecorded = true
             }
+            // one who never confirmed was no member, and is not written to about it
+            if (changed && statusId === 'CLPT_UNSUBSCRIBED' && ['CLPT_ACCEPTED', 'CLPT_IN_USE', 'CLPT_UNSUBS_PENDING'].includes(previousStatusId))
+                tell('left', policy?.unsubscribeNoticeEmailTemplateId)
 
             // the verification email of an unsubscribe that waits for its confirmation: one not sent is logged. In this
             // transaction, as its link's token names the list locked above: in another one it waits on MySQL for this one's end
@@ -1081,7 +1095,8 @@ along with this software (see the LICENSE.md file). If not, see
             (allowSolicitation back to Y). The source defaults to PcsStaff for another party, PcsForm for the user's own.
             Another party is subscribed by a contact administrator, or by a holder of MARKETING_CONSENT_EDIT for a list of their
             Marketing scope (impl-marketing P3; PERMISSION_DENIED); Marketing's own path is AudienceServices request#Subscriptions,
-            which never clears a withdrawal.
+            which never clears a withdrawal. A list whose policy has each person confirm takes another party by that path only, never
+            accepted here (CONFIRMATION_REQUIRED).
             Already subscribed changes nothing. A mailbox is joined with ContactListServices.join#ContactList instead.
         </description>
         <in-parameters>
@@ -1108,6 +1123,7 @@ along with this software (see the LICENSE.md file). If not, see
             const subscribeList = ec.entity.find('mantle.marketing.contact.ContactList').disableAuthz().condition('contactListId', contactListId).one()
             try {
                 ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAccess.js').requireConsentChange(partyId, subscribeList?.ownerPartyId || null)
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/MarketingAudiences.js').audience.requireOwnAccept(subscribeList, partyId)
             } catch (error) { ec.message.addError(String(error.message)); return }
             if (!sourceEnumId) sourceEnumId = partyId === userPartyId ? 'PcsForm' : 'PcsStaff'
             const out = ec.service.sync().name('mantle.party.ConsentServices.set#ContactListPartySubscription').parameters({contactListId: contactListId,
@@ -1267,7 +1283,7 @@ along with this software (see the LICENSE.md file). If not, see
             const change = (id, separately) => {
                 let call = ec.service.sync().name('mantle.party.ConsentServices.set#ContactListPartySubscription').parameters({contactListId: id,
                     partyId: partyId, subscribe: false, contactMechId: contactMechId, sourceEnumId: sourceEnumId, evidenceText: evidenceText,
-                    comments: reason, confirmed: confirmed, verifyCode: allMarketing ? null : verifyCode, baseUrl: baseUrl || null})
+                    comments: reason, confirmed: confirmed, verifyCode: allMarketing ? null : verifyCode, baseUrl: baseUrl || null, notify: !separately})
                 if (separately) call = call.requireNewTransaction(true)
                 return call.call()
             }
@@ -1280,13 +1296,16 @@ along with this software (see the LICENSE.md file). If not, see
                 if (out.changed) changedList.push({contactListId: listIds[0], statusId: out.statusId, previousStatusId: out.previousStatusId})
                 else unchangedContactListIds.push(listIds[0])
             } else {
-                // each list on its own, so one that fails does not keep the others subscribed
+                // each list on its own, so one that fails does not keep the others subscribed; they are told of together
+                const left = []
                 for (const id of listIds) {
                     try {
                         const out = change(id, true)
                         if (ec.message.hasError()) throw new Error(ec.message.getErrorsString())
                         if (out.changed) changedList.push({contactListId: id, statusId: out.statusId, previousStatusId: out.previousStatusId})
                         else unchangedContactListIds.push(id)
+                        if (out.changed && out.statusId === 'CLPT_UNSUBSCRIBED' && ['CLPT_ACCEPTED', 'CLPT_IN_USE', 'CLPT_UNSUBS_PENDING'].includes(out.previousStatusId))
+                            left.push({contactListPartyId: out.contactListPartyId, contactListId: id, partyId, contactMechId})
                         if (out.statusId === 'CLPT_UNSUBS_PENDING') unsubscribePending = true
                         if (out.verifyEmailSent) verifyEmailSent = true
                     } catch (err) {
@@ -1295,6 +1314,7 @@ along with this software (see the LICENSE.md file). If not, see
                         failedContactListIds.push(id)
                     }
                 }
+                ec.resource.script('component://mr-mantle/service/mantle/marketing/SubscriptionMessages.js').tellLater('left', left)
                 // and the address, or each email address of the party, withdrawn from marketing email
                 let mechIds = contactMechId ? [contactMechId] : Array.from(new Set(Array.from(ec.entity.find('mantle.party.contact.PartyContactMechInfo')
                         .condition('partyId', partyId).condition('contactMechTypeEnumId', 'CmtEmailAddress')

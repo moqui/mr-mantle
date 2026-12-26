@@ -1003,8 +1003,9 @@ along with this software (see the LICENSE.md file). If not, see
             expands the rule; the older WorkEffort.recurStartCron, recurLimit and recurEndDate stay for jobs.</description>
         <field name="workEffortId" type="id" is-pk="true"/>
         <!-- hemp: mr-mantle:data-statement/Calendar#d18g5 -->
-        <field name="rrule" type="text-long"/>
-        <field name="exdates" type="text-very-long"/>
+        <!-- audited: when a date left the rule says whether it had begun by then (EventRegistrationsCalledOff.js) -->
+        <field name="rrule" type="text-long" enable-audit-log="update"/>
+        <field name="exdates" type="text-very-long" enable-audit-log="true"/>
         <field name="rdates" type="text-very-long"/>
         <field name="timeZone" type="text-short"/>
         <field name="recurFromCompletion" type="text-indicator"><description>Y for a recurring task whose next dates count

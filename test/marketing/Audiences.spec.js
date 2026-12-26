@@ -7,7 +7,7 @@
 // Standalone: spec-local organizations, users, parties and lists.
 // Run: ./moq test mr-mantle --spec Audiences
 const lib = ec.resource.script("component://mr-mantle/test/marketing/MarketingSpecLib.js")
-const {make, row, rows, system, organization, user, as} = lib
+const {make, row, rows, system, organization, user, as, staffAccept} = lib
 const prefix = "MKU"
 const orgA = prefix + "_ORG_A",
     orgB = prefix + "_ORG_B"
@@ -20,7 +20,7 @@ const audience = ["MARKETING_AUDIENCE_VIEW", "MARKETING_AUDIENCE_EDIT"]
 const consent = audience.concat(["MARKETING_CONSENT_EDIT"])
 const dayMs = 24 * 60 * 60 * 1000
 const ago = days => new Date(Date.now() - days * dayMs)
-let listId, mailboxId
+let listId, mailboxId, staffPolicyId
 const status = (contactListId, partyId) =>
     rows(CLP, {contactListId, partyId}).sort((a, b) => Number(b.fromDate) - Number(a.fromDate))[0]?.statusId ?? null
 const outcomes = out => Array.from(out.results || []).map(result => result.outcome + ":" + (result.reasonCode || ""))
@@ -166,16 +166,33 @@ feature("a request is pending without confirmation; one without an address is re
     }
 })
 
-feature("an acceptance needs the consent permission and evidence; it records the list's grant", {
+feature("staff accept only where the list's policy lets them, with the consent permission and evidence, which record its grant", {
     when() {
         const parameters = {contactListId: listId, partyIdList: [party.Ana], accept: true, evidenceText: "Confirmed by phone"}
+        const byConsent = {contactListId: listId, partyId: party.Ana}
+        // no policy yet: each person confirms, whoever accepts for them and by whatever service
+        const confirming = [
+            as(users.consent, L + "request#Subscriptions", parameters),
+            as(users.consent, CONSENT + "subscribe#ContactListParty", byConsent),
+            as(users.consent, "mantle.marketing.ContactListServices.add#ContactListParty", byConsent)
+        ]
+        const waiting = status(listId, party.Ana)
+        const may = () => as(users.consent, L + "get#List", {contactListId: listId}).capabilities.canAccept
+        const mayBefore = may()
+        staffPolicyId = system(() => staffAccept(listId))
         return {
+            confirming,
+            waiting,
+            mayAccept: [mayBefore, may()],
             editor: as(users.editor, L + "request#Subscriptions", parameters),
             noEvidence: as(users.consent, L + "request#Subscriptions", Object.assign({}, parameters, {evidenceText: ""})),
             accepted: as(users.consent, L + "request#Subscriptions", parameters)
         }
     },
-    then({editor, noEvidence, accepted}) {
+    then({confirming, waiting, mayAccept, editor, noEvidence, accepted}) {
+        confirming.every(out => out.refusal.includes("CONFIRMATION_REQUIRED"))
+        waiting == "CLPT_PENDING"
+        mayAccept == [false, true]
         editor.refusal.includes("PERMISSION_DENIED")
         noEvidence.refusal.includes("EVIDENCE_REQUIRED")
         accepted.refusal == ""
@@ -295,6 +312,7 @@ feature(
 
 feature("the policy and template bindings are dated; a single-use list is held by one send at a time", {
     when() {
+        system(() => lib.run("delete#mantle.marketing.contact.ContactListPolicy", {contactListPolicyId: staffPolicyId}))
         const first = as(users.editor, L + "store#SubscriptionPolicy", {
             contactListId: listId,
             expectedScheduleRevision: as(users.editor, L + "get#List", {contactListId: listId}).scheduleRevision,

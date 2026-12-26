@@ -92,7 +92,9 @@ along with this software (see the LICENSE.md file). If not, see
         <field name="sourceRecordId" type="id"><description>The record the request was filed from (a lead, an account)</description></field>
         <field name="statusId" type="id"><description>SubscriptionRequest status: pending, accepted, refused</description></field>
         <field name="reasonCode" type="text-short"><description>A refusal's reason (WITHDRAWN, CONSENT_WITHDRAWN, MISSING_DESTINATION,
-            RECORD_UNAVAILABLE), or the outcome of an existing membership (ALREADY_MEMBER)</description></field>
+            CONFIRMATION_REQUIRED, RECORD_UNAVAILABLE), or the outcome of an existing membership (ALREADY_MEMBER)</description></field>
+        <field name="askCode" type="text-short"><description>For a pending request that staff filed on a list where each person confirms:
+            ASKED when the list's confirmation message was queued for them, else why not (SubscriptionMessages.js askTexts)</description></field>
         <field name="requestedDate" type="date-time"/>
         <field name="requestedByUserId" type="id"/>
         <field name="decidedDate" type="date-time"/>

@@ -604,7 +604,7 @@ along with this software (see the LICENSE.md file). If not, see
 
     <!-- ===== P2: the lifecycle participant marketing.campaigns (Admin's registry; §4, F59) ===== -->
     <service verb="find" noun="OwnedCampaignRoles" allow-remote="false" read-only="true">
-        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId marketingCampaignPartyId). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
+        <description>A user's manager and contributor rows on open campaigns (not completed or cancelled), names only, for Admin's offboarding (resourceId marketingCampaignPartyId, organizationPartyId the campaign's organization). Another user's need MARKETING_OWNER_CHANGE (PERMISSION_DENIED). Approvals go to the holders of the permission and a scheduled send keeps its approval: neither is a person's.</description>
         <implements service="org.moqui.admin.IdentityServices.define#OwnedResourceLookup"/>
         <out-parameters>
             <parameter name="resourceList" type="List"/>

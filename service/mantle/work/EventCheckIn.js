@@ -26,6 +26,7 @@
 const lib = ec.resource.script("component://mr-mantle/service/mantle/ledger/EntityLib.js")
 const marketingAccess = ec.resource.script("component://mr-mantle/service/mantle/marketing/MarketingAccess.js")
 const places = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrationPlaces.js")
+const setup = () => ec.resource.script("component://mr-mantle/service/mantle/work/EventRegistrations.js")
 const {find, one, rows, call, denied, ms} = lib
 
 const OFFER = "mantle.work.registration.EventRegistrationOffer"
@@ -160,10 +161,10 @@ function attendanceView(door, attendance, zone) {
         })
     return view
 }
-// Whether the occurrence's door is open now: the event not cancelled, within the window. A reason code or null.
+// Whether the occurrence's door is open now: the event, and this date of it, not cancelled, within the window. A reason code or null.
 function doorReason(offer) {
     const workEffort = one(WORK_EFFORT, {workEffortId: offer.workEffortId})
-    if (!workEffort || workEffort.statusId === "WeCancelled") return "EVENT_CANCELLED"
+    if (!workEffort || setup().isCalledOff(workEffort, offer)) return "EVENT_CANCELLED"
     const start = Number(ms(offer.occurrenceStart) ?? 0)
     const end = Number(ms(offer.occurrenceEnd) ?? start)
     const now = nowMs()

@@ -1697,7 +1697,9 @@ along with this software (see the LICENSE.md file). If not, see
             cancelled with it (cancelled without an EXDATE of their own). A restored work effort takes back the status it had
             before it was cancelled (the statusId audit log), else WeInPlanning. An instance or event that is not cancelled
             is refused. A series ended by a cancel of this and following (its UNTIL) is not restored here: change its
-            repeat. With notify Y the attendees are told as cancel#EventOccurrence tells them (send#EventInvitations, one that
+            repeat. Registrations that were cancelled with it (EventRegistrationServices cancel#EventRegistrations) stay cancelled
+            and their refunds stay made, which the message says. With notify Y the attendees are told as
+            cancel#EventOccurrence tells them (send#EventInvitations, one that
             fails is logged). restoredWorkEffortIds are the work efforts restored; exdate is the EXDATE taken off.
         </description>
         <in-parameters>
@@ -1764,6 +1766,7 @@ along with this software (see the LICENSE.md file). If not, see
             let notifyIds = [workEffortId]
             let resendAll = true
             const isRecurring = !!(recurrence?.rrule || link)
+            let restoredKeyMs = null
             if (isRecurring && (link || instanceStart) && series.statusId !== 'WeCancelled') {
                 // one instance: its EXDATE off the rule, the changed instance restored
                 let key = null
@@ -1785,6 +1788,7 @@ along with this software (see the LICENSE.md file). If not, see
                     eventRows.save(recurrence)
                 }
                 if (target) restore(target)
+                restoredKeyMs = key.keyMs
                 notifyIds = [seriesId]
                 resendAll = false
             } else {
@@ -1802,6 +1806,9 @@ along with this software (see the LICENSE.md file). If not, see
             }
             if (ec.message.hasError()) return
             message = ec.resource.expand('Event restored: ${name}', '', {name: row.workEffortName || workEffortId})
+            // registrations cancelled with it do not come back (EventRegistrationsCalledOff.js)
+            if (ec.resource.script('component://mr-mantle/service/mantle/work/EventRegistrationsCalledOff.js').keptCancelled(seriesId, restoredKeyMs))
+                message += ' · ' + L('Registrations cancelled with it stay cancelled, and their refunds stay made')
             if (notify === 'Y' || notify === 'true' || notify === true) {
                 const told = new Set()
                 for (const id of notifyIds.concat(restoredWorkEffortIds.filter((id) => !notifyIds.includes(id)))) {

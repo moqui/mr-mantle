@@ -61,7 +61,7 @@ These jobs remove personal data:
 | `prune_KioskAttempts` | A kiosk's refused attempts | 90 days |
 | `purge_SalesLeadIntakes` | Name, organization, email and phone of an inquiry nobody verified | 30 days, or the organization's `SalesPolicy.intakeRetentionDays` |
 | `purge_MarketingAudienceImports` | The file of an audience import | 30 days |
-| `run_MarketingRetention` | The rows of those imports, subscription requests not confirmed, expired links; tracking events | With the import; 7 days past the end of the request; `MarketingPolicy.statisticsRetentionDays`, and never where that is empty |
+| `run_MarketingRetention` | The rows of those imports, public subscription requests not confirmed, expired links; tracking events | With the import; 7 days past the end of the request; `MarketingPolicy.statisticsRetentionDays`, and never where that is empty |
 | `expire_StoreCheckouts`, `run_ShopOperations` | Nothing: they close checkouts and carts left behind | Their own end date |
 | `pass_cleanup_staged_media`, `pass_cleanup_cursors` | Forum uploads on no post; expired cursors, opt-out tokens and export files; drafts nobody changed | Their own end date; a draft, `mantle@forum-draft-days` (90) |
 | `pass_expire_held_mail` | Forum mail from a sender with no account | 30 days |
