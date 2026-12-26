@@ -603,6 +603,16 @@ feature("nothing drawn changes a routing whose release is requested, nor an oper
         const other = place({operationWorkEffortId: glue}),
             arrow = place({operationWorkEffortId: drill, place: false, linkAction: "add", predecessorWorkEffortId: saw}),
             pushed = place({operationWorkEffortId: saw, previousOperationId: glue})
+        // a request that names an arrow or a place and leaves out the rest is held as one, never saved as the operation's form
+        const noAction = place({
+                operationWorkEffortId: drill,
+                place: false,
+                previousOperationId: null,
+                predecessorWorkEffortId: glue
+            }),
+            noActionDraft = place({operationWorkEffortId: saw, place: false, predecessorWorkEffortId: glue}),
+            noPlace = place({operationWorkEffortId: drill, place: false, previousOperationId: glue})
+        const states = as("mtt_engineer", () => lanesDetail()).nextOperationRows.map(o => o.workEffortName + " " + o.methodDraft)
         const moved = place({operationWorkEffortId: saw, previousOperationId: null})
         const earlier = as("mtt_engineer", () => lanesDetail({asOfDate: "2020-01-01T00:00:00Z"}))
         const past = place({operationWorkEffortId: saw, previousOperationId: glue, asOfDate: "2020-01-01T00:00:00Z"})
@@ -615,6 +625,10 @@ feature("nothing drawn changes a routing whose release is requested, nor an oper
             other,
             arrow,
             pushed,
+            noAction,
+            noActionDraft,
+            noPlace,
+            states,
             moved,
             earlier,
             past,
@@ -622,7 +636,25 @@ feature("nothing drawn changes a routing whose release is requested, nor an oper
             after: JSON.stringify(standards())
         }
     },
-    then({requested, waiting, waitingArrow, released, whole, other, arrow, pushed, moved, earlier, past, before, after}) {
+    then({
+        requested,
+        waiting,
+        waitingArrow,
+        released,
+        whole,
+        other,
+        arrow,
+        pushed,
+        noAction,
+        noActionDraft,
+        noPlace,
+        states,
+        moved,
+        earlier,
+        past,
+        before,
+        after
+    }) {
         requested.placeAllowed == false
         requested.placeHeldReason.includes("waits for approval")
         waiting.error.includes("waits for approval")
@@ -634,6 +666,10 @@ feature("nothing drawn changes a routing whose release is requested, nor an oper
         arrow.error.includes("as released")
         // it would give Drill another number
         pushed.error.includes("Drill is as released")
+        noAction.error.includes("as released")
+        noActionDraft.error.includes("Add or remove")
+        noPlace.error.includes("as released")
+        states.join() == "Glue N,Drill N,Saw Y"
         moved.error == ""
         orderOf(moved) == "Saw 5, Glue 10, Drill 11"
         moved.releasedOperationRows.map(o => o.workEffortName).join() == "Glue,Drill,Saw"

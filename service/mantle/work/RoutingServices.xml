@@ -113,10 +113,11 @@
             operation wait for itself is refused.
 
             As the lanes of a routing change it: place puts the operation in methodWorkCenterId (empty: none; not given: the one
-            it has) and after previousOperationId (empty: first), with a sequence number between its neighbors; linkAction
-            adds or removes the one predecessor predecessorWorkEffortId. Both need expectedRevision and an operation that is a
-            draft, take nothing else of the operation, and are refused while the routing's release waits for approval or
-            asOfDate shows an earlier release. One that changes nothing writes nothing (changed false).</description>
+            it has) and after previousOperationId (empty: first), with a sequence number between its neighbors; linkAction adds
+            or removes the one predecessor predecessorWorkEffortId. previousOperationId or predecessorWorkEffortId alone asks for
+            one too: the first is a place, the second is refused without its linkAction. Both need expectedRevision and an
+            operation that is a draft, take nothing else of the operation, and are refused while the routing's release waits for
+            approval or asOfDate shows an earlier release. One that changes nothing writes nothing (changed false).</description>
         <implements service="mantle.work.RoutingServices.define#RoutingParameters"/>
         <in-parameters>
             <parameter name="place" type="Boolean"/>

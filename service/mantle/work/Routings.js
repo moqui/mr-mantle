@@ -339,7 +339,9 @@ function operation(p) {
         id = old?.parentWorkEffortId || p.workEffortId || p.routingWorkEffortId,
         g = get(id, "edit"),
         why = policy().reason(p),
-        drawn = p.place === true || p.place === "true" || !!p.linkAction
+        // what a place or an arrow names asks for one, also with the rest of it missing: it is never taken for the form
+        linking = !!p.linkAction || !!p.predecessorWorkEffortId,
+        drawn = linking || p.place === true || p.place === "true" || !!p.previousOperationId
     if (
         (p.operationWorkEffortId && (!old || old.purposeEnumId !== "WepRoutingTask")) ||
         (p.workEffortId && p.workEffortId !== id)
@@ -356,7 +358,7 @@ function operation(p) {
         const held = heldReason(g, p.asOfDate)
         if (held) throw new Error(held)
         stagedOnly(old)
-        if (p.linkAction) given = linked(operations, old, p)
+        if (linking) given = linked(operations, old, p)
         else ({change: given, after} = placed(operations, old, p))
         for (const row of after) stagedOnly(row.operation)
         if (!Object.keys(given).length)
