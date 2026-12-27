@@ -1281,6 +1281,9 @@ kit.forumScope = forumScope
 // pipelines (§15.6): the operations, the engine's run check and run URL, and the merge box's runs
 const pipelines = ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithyPipelines.js")(kit)
 kit.pipelines = pipelines
+// surface lock review: grade test/surface/** changes on merge requests
+const surface = ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithySurface.js")(kit)
+kit.surface = surface
 // the site (§15.8): landing, Docs, releases, the component directory, search and redirects
 const siteModule = ec.resource.script("component://mr-mantle/service/mantle/smithy/SmithySite.js")(kit)
 // GitHub (§15.9): the import, the claim of its placeholders, and push mirrors
@@ -1472,6 +1475,7 @@ function privileged(work) {
     reviewCommentPost: p => privileged(() => core.withMemo(() => reviews.reviewCommentPost(p || {}))),
     reviewThreadSettled: p => privileged(() => core.withMemo(() => reviews.reviewThreadSettled(p || {}))),
     computeAgreement: mergeRequestId => privileged(() => core.withMemo(() => agreements.compute(mergeRequestId))),
+    checkSurface: mergeRequestId => privileged(() => core.withMemo(() => surface.check(mergeRequestId))),
     agreementTargetMoved: context => privileged(() => core.withMemo(() => agreements.targetMoved(context || {}))),
     authorSigned: p => privileged(() => core.withMemo(() => agreements.authorSigned(p || {}))),
     // the agreement's enforcement (Smithy.gitecas.xml): the problems that refuse, none to accept. It fails closed: its own
