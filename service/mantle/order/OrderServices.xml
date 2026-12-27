@@ -1552,7 +1552,7 @@ General Order Placement and eCommerce Usage
     </service>
     <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/AnswerQuote mr-mantle:process/CheckOut
          mr-mantle:process/PlaceOrder mr-mantle:process/TakeChannelOrder -->
-    <service verb="place" noun="Order" transaction="cache" operation="order.place" operation-ref="orderId">
+    <service verb="place" noun="Order" transaction="cache">
         <description>Place an order or a part of it. A person's call needs the order's edit permission in its organization. It takes
             an approved purchase order back to Placed, whose approvers are then asked again, but no sales order: approved or sent,
             on hold too, or in processing where its seller's approval setting is on, that changes by a proposed change
@@ -1671,7 +1671,7 @@ General Order Placement and eCommerce Usage
         </actions>
     </service>
     <!-- hemp: mr-mantle:interface/OrderRest mr-mantle:process/ApproveOrder -->
-    <service verb="approve" noun="Order" transaction="cache" operation="order.approve" operation-ref="orderId">
+    <service verb="approve" noun="Order" transaction="cache">
         <description>For manual order approval, by direction (X4; impl-purchasing P3, F33): a sales part requires
             SALES_ORDER_APPROVE in a sales scope that covers its seller or ORDER_APPROVE, an internal part (both organizations
             internal, or neither) ORDER_APPROVE or either side's (PurchaseOrders.js mayApprovePart, parts sorted as their edit is); a purchase part (an internal organization buying from a party that is not one) whose buying

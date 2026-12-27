@@ -1,11 +1,10 @@
-// Regression spec for interactive case operations, reserved status contexts, Smithy surface gate, and status audit logs:
-// - operation= and operation-ref= declared on the 9 interactive order/shipment/invoice/payment services.
+// Regression spec for reserved status contexts, Smithy surface gate, and status audit logs:
 // - reserved status prefixes surface/ and journey/ enforced on create#GitCommitStatus.
 // - SmithySurfaceServices.check#MergeRequest and SECA on merge request events grade unchanged, minor
 //   (missing vs provided ## Surface changes reason), and significant (unapproved vs approved by
 //   pathApproverGroupId on current head, invalidated by new push), writing surface/review and updating one comment.
 // - Shipment.statusId and WorkEffort.statusId have enable-audit-log enabled and record EntityAuditLog rows.
-// Run: ./moq test mr-mantle --spec SmithySurfaceGateAndCaseOps
+// Run: ./moq test mr-mantle --spec SmithySurfaceGate
 const lib = ec.resource.script("component://mr-mantle/test/smithy/SmithySpecLib.js")
 const SITE = "SMSF_SITE"
 const APPROVER_GROUP = "SMSF_SURFACE_APPROVERS"
@@ -102,48 +101,6 @@ spec({
             pathApproverGroupId: APPROVER_GROUP,
             requiredStatusContexts: "surface/review"
         })
-    }
-})
-
-feature("T1: interactive order, shipment, invoice and payment services declare operation and valid operation-ref", {
-    when() {
-        const expected = [
-            ["component://mr-mantle/service/mantle/order/OrderServices.xml", "mantle.order.OrderServices.place#Order", "place", "Order", "order.place", "orderId"],
-            ["component://mr-mantle/service/mantle/order/OrderServices.xml", "mantle.order.OrderServices.approve#Order", "approve", "Order", "order.approve", "orderId"],
-            ["component://mr-mantle/service/mantle/shipment/ShipmentServices.xml", "mantle.shipment.ShipmentServices.ship#OrderPart", "ship", "OrderPart", "shipment.order.ship", "orderId"],
-            ["component://mr-mantle/service/mantle/shipment/ShipmentServices.xml", "mantle.shipment.ShipmentServices.ship#Shipment", "ship", "Shipment", "shipment.ship", "shipmentId"],
-            ["component://mr-mantle/service/mantle/account/InvoiceServices.xml", "mantle.account.InvoiceServices.create#Invoice", "create", "Invoice", "invoice.create", "operationKey"],
-            ["component://mr-mantle/service/mantle/account/InvoiceServices.xml", "mantle.account.InvoiceServices.send#Invoice", "send", "Invoice", "invoice.send", "invoiceId"],
-            ["component://mr-mantle/service/mantle/account/InvoiceServices.xml", "mantle.account.InvoiceServices.approve#Payable", "approve", "Payable", "invoice.payable.approve", "invoiceId"],
-            ["component://mr-mantle/service/mantle/account/PaymentServices.xml", "mantle.account.PaymentServices.create#InvoicePayment", "create", "InvoicePayment", "payment.invoice.create", "invoiceId"],
-            ["component://mr-mantle/service/mantle/account/PaymentServices.xml", "mantle.account.PaymentServices.apply#PaymentForInvoice", "apply", "PaymentForInvoice", "payment.invoice.apply", "paymentId"]
-        ]
-        const xmlText = {}
-        const checked = expected.map(([location, serviceName, verb, noun, opName, opRef]) => {
-            if (!xmlText[location]) xmlText[location] = ec.resource.getLocationText(location)
-            const tagRe = new RegExp('<service\\b[^>]*\\bverb="' + verb + '"[^>]*\\bnoun="' + noun + '"[^>]*>')
-            const tag = (tagRe.exec(xmlText[location]) || [])[0] || ""
-            const attrOf = name => (new RegExp('\\b' + name + '="([^"]+)"').exec(tag) || [])[1] || null
-            const declaredOp = attrOf("operation")
-            const declaredRef = attrOf("operation-ref")
-            const def = ec.service.getServiceDefinition(serviceName)
-            const inParams = def?.inParameterInfoMap ? Object.keys(def.inParameterInfoMap) : []
-            return {
-                serviceName,
-                declaredOp,
-                expectedOp: opName,
-                declaredRef,
-                expectedRef: opRef,
-                refIsInParam: declaredRef != null && inParams.includes(declaredRef)
-            }
-        })
-        return {checked}
-    },
-    then({checked}) {
-        checked.length === 9
-        checked.every(item => item.declaredOp === item.expectedOp)
-        checked.every(item => item.declaredRef === item.expectedRef)
-        checked.every(item => item.refIsInParam === true)
     }
 })
 

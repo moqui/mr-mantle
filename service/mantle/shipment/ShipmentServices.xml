@@ -576,7 +576,7 @@ along with this software (see the LICENSE.md file). If not, see
     <!-- ========== Order Shipment Services ========== -->
     <!-- ============================================= -->
 
-    <service verb="ship" noun="OrderPart" transaction="cache" operation="shipment.order.ship" operation-ref="orderId">
+    <service verb="ship" noun="OrderPart" transaction="cache">
         <in-parameters>
             <parameter name="orderId" required="true"/>
             <parameter name="orderPartSeqId" required="true"/>
@@ -2419,7 +2419,7 @@ along with this software (see the LICENSE.md file). If not, see
         </actions>
     </service>
     <!-- hemp: mr-mantle:interface/ShipmentRest mr-mantle:process/ShipShipment -->
-    <service verb="ship" noun="Shipment" operation="shipment.ship" operation-ref="shipmentId">
+    <service verb="ship" noun="Shipment">
         <in-parameters>
             <parameter name="shipmentId" required="true"/>
             <parameter name="actualStartDate" type="Timestamp"/>
