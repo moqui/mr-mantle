@@ -309,6 +309,7 @@ feature("T3: significant surface change is pending until approved on current hea
         op("SMSF_OTHER", "submitReview", {
             mergeRequestNum: saved.mergeRequestNum,
             decision: "approve",
+            expectedHeadCommitId: mr.headCommitId,
             operationId: "smsf-rev-" + ec.user.randomString(10)
         })
         const afterNonApprover = surfaceCheck(saved.mergeRequestNum)
@@ -318,6 +319,7 @@ feature("T3: significant surface change is pending until approved on current hea
         op("SMSF_APPROVER", "submitReview", {
             mergeRequestNum: saved.mergeRequestNum,
             decision: "approve",
+            expectedHeadCommitId: mr.headCommitId,
             operationId: "smsf-rev-" + ec.user.randomString(10)
         })
         const afterApprover = surfaceCheck(saved.mergeRequestNum)
